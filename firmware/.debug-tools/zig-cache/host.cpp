@@ -78,13 +78,45 @@ int main(int argc, char** argv) {
     withCard=argc>1;
     const bool toolsDemo=argc==2 && !strcmp(argv[1],"tools");
     const bool weekDemo=argc==2 && !strcmp(argv[1],"week");
-    frog=toolsDemo || weekDemo || (argc==2 && !strcmp(argv[1],"report"));
+    const bool aiDemo=argc==2 && !strcmp(argv[1],"ai");
+    frog=aiDemo || toolsDemo || weekDemo || (argc==2 && !strcmp(argv[1],"report"));
     pet_player::begin();
     assert(pet_player::availableStates()==(withCard?6:0));
     tasks.put(0,"整理设计草图",25);
     tasks.put(0,"提交实验报告",5);
     tasks.put(0,"准备课堂展示",15);
     tasks.setReminder(2,demoNow(nullptr)+600);
+    if(aiDemo) {
+        capture(Home,"ai-base");
+        auto send=[](int state,uint32_t at) {
+            char msg[80];
+            snprintf(msg,sizeof(msg),"@QY1|32|61|48|824|56|%d|12|Codex\n",state);
+            for (char c:std::string(msg)) workbench::feed(c,at);
+        };
+        uint32_t t=millis();
+        send(2,t);refreshHome(t,0);updateWorkbench();
+        assert(pet_player::pose==pet_player::Listening);
+        assert(!strcmp(lv_label_get_text(lv_obj_get_child(pcShortcut,0)),"等你确认"));
+        lv_refr_now(screen);frame("ai-wait");
+        send(2,t+2000);refreshHome(t+2300,0);
+        assert(pet_player::pose==pet_player::Idle);
+        send(1,t+3000);send(2,t+4000);
+        timer.configure(1500000,false);timer.start(t+4000);
+        refreshHome(t+4000,0);
+        assert(pet_player::pose==pet_player::Focus && timer.remaining==1500000);
+        timer.reset();refreshHome(t+4100,0);
+        assert(pet_player::pose==pet_player::Idle);
+        send(1,t+4200);send(2,t+4300);
+        reminderOverlay=body;refreshHome(t+4300,0);reminderOverlay=nullptr;
+        refreshHome(t+4400,0);assert(pet_player::pose==pet_player::Idle);
+        assert(!workbench::online(t+10800));
+        send(2,t+11000);refreshHome(t+11000,0);assert(pet_player::pose==pet_player::Idle);
+        send(1,t+11100);send(2,t+11200);refreshHome(t+11200,0);
+        assert(pet_player::pose==pet_player::Listening);
+        send(1,t+11300);refreshHome(t+11300,0);assert(pet_player::pose==pet_player::Idle);
+        puts("PASS AI cue: repeat, focus, reminder, reconnect, resume");
+        return 0;
+    }
     if(weekDemo) {
         const auto today=localDay(demoNow(nullptr));
         qiye::FocusTimer session;

@@ -10,6 +10,13 @@ struct Snapshot {
 };
 static Snapshot current{};
 static uint32_t received;
+// A repeated USB snapshot (including after a reconnect) is not a new request.
+static bool waitingCue;
+static uint32_t waitingSince;
+static bool showWaitingCue(uint32_t now, bool suppress) {
+    if (suppress || now-waitingSince >= 2200) waitingCue=false;
+    return waitingCue;
+}
 struct Weather {
     int temperature, humidity, code;
     uint32_t updated;
@@ -65,6 +72,11 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
                &s.cpu, &s.memory, &s.disk, &s.down, &s.up, &s.state, &s.seconds,
                s.source, &end) == 8 && end == (int)size && s.cpu <= 100 &&
         s.memory <= 100 && s.disk <= 100 && s.state <= 4) {
+        if (s.state != 2) waitingCue=false;
+        else if (current.state != 2 || strcmp(current.source,s.source)!=0) {
+            waitingCue=true;
+            waitingSince=now;
+        }
         current = s;
         received = now;
     }

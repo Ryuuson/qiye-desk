@@ -538,7 +538,8 @@ static void updateWorkbench() {
     if (page != Home && page != Workbench) return;
     const auto &s = workbench::current;
     bool online = workbench::online(millis());
-    const char *states[] = {"空闲", "运行中", "等待处理", "已结束", "异常中断"};
+    const char *states[] = {"空闲", "运行中", "等待处理", "本轮结束", "已中断"};
+    if (s.state==2 && strcmp(s.source,"Codex")==0) states[2]="等你确认";
     if (page == Home) {
         hideWhen(pcShortcut, !online || !s.state);
         hideWhen(toolShortcut, online && s.state);
@@ -640,15 +641,23 @@ static void refreshHome(uint32_t now, uint32_t inactive) {
         else formatReminder(nextEpoch,at,sizeof(at),"%m/%d %H:%M");
         updateLabel(nextSchedule,at);
     }
-    if (motionPrompt || desk_motion::recording || reminderOverlay) return;
-    if (surprised && now-petStart<2200) return;
+    const bool busy=motionPrompt || desk_motion::recording || reminderOverlay;
+    const bool interacting=surprised && now-petStart<2200;
+    const bool cue=workbench::showWaitingCue(now,busy || interacting || timer.active() || !workbench::online(now));
+    if (busy || interacting) return;
     surprised=false;
     const uint32_t idle=inactive<now-homeSince ? inactive : now-homeSince;
-    const bool nap=!timer.active() && idle>=120000;
+    const bool nap=!cue && !timer.active() && idle>=120000;
     if (nap!=sleeping) {
         sleeping=nap;
         hideWhen(petBadge,!nap);
         lv_image_set_scale(pet_player::image,nap?158:190);
+    }
+    if (cue) {
+        pet_player::set(pet_player::Listening);
+        updateLabel(clockCaption,"看看工作台");
+        colorText(clockCaption,0xffb389);
+        return;
     }
     if (!sleeping && !timer.active() && now-homeSince>=nextTrick) {
         const bool wave=esp_random()&1;
@@ -1794,6 +1803,7 @@ static void tick(lv_timer_t *) {
     if (page == Fortune) updateFortune(millis());
     if (page == ToolPlay) updateTool(millis());
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
+    else workbench::showWaitingCue(millis(),true);
     updateWorkbench();
     updateClock();
     updateTimer();
