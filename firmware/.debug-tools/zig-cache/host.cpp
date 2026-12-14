@@ -1,0 +1,295 @@
+#include "Arduino.h"
+#include "Workbench.h"
+#include "MotionGesture.h"
+namespace desk_motion {
+    static bool gyroEnabled=true, accelEnabled=true, readError=false;
+    static bool recording;
+    static uint32_t recordStart;
+    static Gesture gesture;
+}
+static unsigned esp_random(){return 1;}
+#include "ExperimentState.h"
+#include "TaskBook.h"
+#include "DesktopArt.h"
+#include "PetPlayer.h"
+#include "VoiceAudio.h"
+#include <cassert>
+namespace voice_audio {
+State audio;
+State snapshot(){return audio;}
+void setVolume(uint8_t){}
+uint8_t volume(){return 50;}
+bool retry(){return false;}
+bool press(bool){return audio.press();}
+void release(){audio.release();}
+void cancel(){audio.cancel();}
+bool replay(){return false;}
+bool testSpeaker(){return false;}
+bool gatewayConfigured(){return false;}
+}
+static time_t demoNow(time_t*) {
+    tm t{}; t.tm_year=126; t.tm_mon=11; t.tm_mday=13; t.tm_hour=14; t.tm_min=20;
+    return mktime(&t);
+}
+#define time demoNow
+#include "screen.inc"
+#undef time
+static uint16_t pixels[480*320];
+static lv_display_t *screen;
+static lv_indev_t *touch;
+static lv_point_t point;
+static bool down;
+static void tap(int x,int y) {
+    point={x,y};
+    down=true;
+    lv_indev_read(touch);
+    lv_tick_inc(65);
+    down=false;
+    lv_indev_read(touch);
+    lv_refr_now(screen);
+}
+static void frame(const char *name){
+    char file[96];snprintf(file,sizeof(file),"zig-cache/%s.rgb",name);
+    FILE *f=fopen(file,"wb");
+    fwrite(pixels,sizeof(pixels),1,f);
+    fclose(f);
+}
+static void capture(desk_home::Page p, const char *name) {
+    printf("Render %s\n",name);fflush(stdout);
+    desk_home::page=p;
+    desk_home::render();
+    lv_refr_now(screen);
+    frame(name);
+}
+int main(int argc, char** argv) {
+    using namespace desk_home;
+    lv_init();
+    screen=lv_display_create(480,320);
+    lv_display_set_buffers(screen,pixels,nullptr,sizeof(pixels),LV_DISPLAY_RENDER_MODE_FULL);
+    lv_display_set_flush_cb(screen,[](lv_display_t *d,const lv_area_t *,uint8_t*) {lv_display_flush_ready(d);});
+    touch=lv_indev_create();
+    lv_indev_set_type(touch, LV_INDEV_TYPE_POINTER);
+    lv_indev_set_read_cb(touch,[](lv_indev_t *,lv_indev_data_t *data) {
+        data->point=point;
+        data->state=down?LV_INDEV_STATE_PRESSED:LV_INDEV_STATE_RELEASED;
+    });
+    applyTheme();
+    voice_audio::audio.ready();
+    withCard=argc>1;
+    const bool toolsDemo=argc==2 && !strcmp(argv[1],"tools");
+    const bool weekDemo=argc==2 && !strcmp(argv[1],"week");
+    frog=toolsDemo || weekDemo || (argc==2 && !strcmp(argv[1],"report"));
+    pet_player::begin();
+    assert(pet_player::availableStates()==(withCard?6:0));
+    tasks.put(0,"整理设计草图",25);
+    tasks.put(0,"提交实验报告",5);
+    tasks.put(0,"准备课堂展示",15);
+    tasks.setReminder(2,demoNow(nullptr)+600);
+    if(weekDemo) {
+        const auto today=localDay(demoNow(nullptr));
+        qiye::FocusTimer session;
+        session.duration=60000;
+        focusWeek.add(today-7,session);
+        assert(focusWeek.secondsOn(today)==0);
+        session.demo=true;recordFocus(session);assert(focusWeek.secondsOn(today)==0);
+        session.demo=false;
+        int minutes[]={25,50,0,80,35,60};
+        for (int i=0;i<6;++i) {
+            session.duration=minutes[i]*60000;
+            if(minutes[i]) focusWeek.add(today-6+i,session);
+        }
+        session.duration=25*60000;recordFocus(session);
+        timer.configure(1500000,false);timer.start(millis());timer.remaining=300000;
+        finishFocus(nullptr);
+        assert(focusWeek.secondsOn(today)==2700 && focusWeek.secondsOn(today-7)==0);
+        lv_refr_now(screen);tap(290,60);assert(page==WeekView);frame("focus-week");
+        tap(290,28);assert(page==History);
+        puts("PASS week: rollover, demo excluded, repeated sessions, early finish and navigation");
+        return 0;
+    }
+    if(toolsDemo) {
+        capture(Home,"tools-home");
+        tap(160,25);
+        assert(page==Toolbox);
+        frame("tools-menu");
+        const char *names[]={"tools-pick","tools-meal","tools-answer","tools-dice","tools-coin"};
+        auto settle=[](){updateTool(millis()+750);lv_refr_now(screen);assert(!rolling);};
+        for(int i=1;i<5;i++) {
+            tap(82+152*(i%3),105+115*(i/3));
+            assert(page==ToolPlay && int(pocket)==i);
+            tap(232,271);
+            assert(rolling);
+            settle();frame(names[i]);
+            std::string previous=lv_label_get_text(rollTitle);
+            motionFeedback(millis());settle();
+            assert(rollCount==2);
+            if(i<3) assert(previous!=lv_label_get_text(rollTitle));
+            if(i==3) assert(previous=="2 + 2 = 4");
+            tap(286,25);assert(page==Toolbox);
+        }
+        tap(394,210);assert(page==Fortune);
+        tap(290,28);assert(page==Toolbox);
+        tasks.items[1].done=true;
+        tap(87,110);settle();frame("tools-first");
+        assert(pickId==3);
+        motionFeedback(millis());settle();assert(pickId==1);frame(names[0]);
+        tap(315,275);assert(page==Focus && timer.active() && timerTaskId==1 && timer.duration==1500000);
+        frame("tools-focus");
+        timer.reset();
+        tasks.items[0].done=tasks.items[2].done=true;
+        capture(Toolbox,"tools-menu");
+        tap(87,110);settle();assert(!pickId);
+        tap(315,275);assert(page==Tasks);
+        puts("PASS toolbox: five tools, tap, shake, fortune, unfinished tasks, focus and empty list");
+        return 0;
+    }
+    if(frog) {
+        if(pet_player::availableStates()!=6) return 50;
+        for(char c:std::string("@HZ|16|62|2\n")) workbench::feed(c,millis());
+        capture(Home,"report-home");
+        tap(173,201);
+        if(!surprised || page!=Home) return 51;
+        frame("report-pat");
+        refreshHome(millis()+123000,123000);
+        if (!sleeping) return 52;
+        lv_refr_now(screen);frame("report-nap");
+        timer.configure(3600000,false);
+        timer.start(millis());
+        timer.remaining=900000;
+        timerTaskId=1;
+        capture(Home,"report-break");
+        return 0;
+    }
+    capture(Home,withCard?"home":"no-card");
+    for(int i=0;i<6;i++){
+        pet_player::set(static_cast<pet_player::Pose>(i));
+        const auto *actual=lv_image_get_src(pet_player::image);
+        if(withCard){
+            assert(actual==&pet_player::frame);
+            assert(!memcmp(pet_player::frame.data,pet_player::fallback[i]->data,39936));
+        }else assert(actual==pet_player::fallback[i]);
+    }
+    if(!withCard){puts("PASS no SD card");return 0;}
+    pet_player::set(pet_player::Idle);
+    capture(Settings,"sdstatus");
+    capture(Home,"home");
+    if (argc==2 && !strcmp(argv[1],"motion")) {
+        FILE *samples=fopen("motion.csv","r");
+        if(samples) {
+            desk_motion::Gesture replay;
+            char line[200];
+            float ms,a,g,x,y,z,u,v,w;
+            int count=0;
+            while(fgets(line,sizeof(line),samples)) {
+                if(sscanf(line,"%f,%f,%f,%f,%f,%f,%f,%f,%f",&ms,&a,&g,&x,&y,&z,&u,&v,&w)!=9) return 31;
+                if(a && g && replay.sample(uint32_t(ms),x,y,z,u,v,w)) {
+                    printf("motion replay hit %.0f ms\n",ms);
+                    ++count;
+                }
+            }
+            fclose(samples);
+            printf("motion replay count %d\n",count);
+        }
+        auto &sensor=desk_motion::gesture;
+        for(unsigned t=0;t<180;t+=15)
+            if(sensor.sample(t,0,0,1,0,0,1)) return 21;
+        // A short bump and a small persistent desk vibration must both be ignored.
+        for(unsigned t=180;t<240;t+=15)
+            if(sensor.sample(t,0,0,1.4f,0,0,40)) return 22;
+        for(unsigned t=240;t<540;t+=15)
+            if(sensor.sample(t,0,0,t%30 ? 1.06f : 0.94f,0,0,5)) return 22;
+        // Picking up, turning and sliding once do not constitute a shake.
+        for(unsigned t=540;t<1080;t+=15)
+            if(sensor.sample(t,t<720 ? 0.9f : 0,0,1,0,0,120)) return 22;
+        for(unsigned t=1080;t<1600;t+=130) {
+            bool hit=sensor.sample(t,(t-1080)/130%2 ? -0.85f : 0.85f,0,1,0,0,0);
+            if(hit!=(t==1470)) return 23;
+        }
+        motionFeedback(millis());
+        if(!surprised || strcmp(lv_label_get_text(clockCaption),"感应到了!")) return 24;
+        lv_font_glyph_dsc_t glyph{};
+        if (!lv_font_get_glyph_dsc(&qiye_cn,&glyph,'!',0) || glyph.is_placeholder) return 32;
+        for(unsigned t=1600;t<3000;t+=120)
+            if(sensor.sample(t,(t-1600)/120%2 ? -1 : 1,0,1,0,0,60)) return 25;
+        for(unsigned t=3100;t<3850;t+=15)
+            if(sensor.sample(t,0,0,1,0,0,0)) return 26;
+        for(int i=0;i<5;++i) tap(35,25);
+        if(page!=Fortune) return 27;
+        for(unsigned t=3850;t<4240;t+=130)
+            if(sensor.sample(t,(t-3850)/130%2 ? 1 : -1,0,1,0,0,0)) return 28;
+        if(!sensor.sample(4240,1,0,1,0,0,0)) return 29;
+        motionFeedback(millis());
+        if(!drawing || cupsMode || strcmp(lv_label_get_text(fortuneTag),"感应到了")) return 30;
+        puts("PASS: ignore turns, bumps and a slide; one hit per shake, rearm, pet and fortune feedback");
+        return 0;
+    }
+    for(int i=0;i<4;++i) tap(35,25);
+    if(page!=Home) return 10;
+    tap(35,25);
+    if(page!=Fortune) return 11;
+    frame("fortune");
+    tap(100,265);
+    if(!drawing || cupsMode) return 12;
+    updateFortune(millis()+950);lv_refr_now(screen);frame("slip");
+    std::string slip = lv_label_get_text(fortuneTitle);
+    tap(350,265);
+    if(!drawing || !cupsMode) return 13;
+    updateFortune(millis()+950);lv_refr_now(screen);frame("cups");
+    if(strcmp(lv_label_get_text(fortuneTitle),"圣杯")) return 14;
+    tap(100,265);updateFortune(millis()+950);
+    if(slip!=lv_label_get_text(fortuneTitle)) return 15;
+    tap(400,30);
+    if(page!=Home) return 16;
+    puts("PASS fortune");
+    if(argc==2 && !strcmp(argv[1],"fortune")) return 0;
+    tap(296,290);
+    assert(page==Workbench);
+    frame("offline");
+    for(char c: std::string("@QY1|32|61|48|824|56|2|832|Codex\n")) if(workbench::feed(c,millis())) return 2;
+    if(!workbench::online(millis()) || workbench::online(millis()+6500)) return 3;
+    updateWorkbench();lv_refr_now(screen);frame("workbench");
+    tap(66,290);tap(156,26);if(page!=Workbench) return 4;
+    tap(180,290);
+    assert(page==Tasks);
+    frame("tasks");
+    tap(414,84);
+    assert(page==Focus && timer.active() && timerTaskId==1);
+    timer.lastTick=0;
+    timer.tick(millis());
+    updateTimer();lv_refr_now(screen);frame("running");
+    tap(80,290);
+    assert(page==Home && timer.active());
+    frame("active");
+    tap(408,199);
+    assert(page==Focus);
+    tap(350,165);
+    assert(timer.state==qiye::TimerState::Paused);
+    timer.reset();
+    timerTaskId=0;
+    capture(Focus,"focus");
+    tap(388,290);
+    assert(page==Assistant);
+    frame("assistant");
+    tap(418,24);
+    assert(page==Settings);
+    frame("settings");
+    tap(110,222);
+    assert(page==TouchCheck);
+    frame("touch");
+    static uint16_t rotated[320*480];
+    lv_draw_sw_rotate(pixels,rotated,480,320,480*2,320*2,LV_DISPLAY_ROTATION_270,LV_COLOR_FORMAT_RGB565);
+    for(lv_point_t target: {lv_point_t{32,32},{448,32},{448,288},{32,288},{240,160}}) {
+        const int u=319-target.y,v=target.x;
+        assert(rotated[v*320+u]==pixels[target.y*480+target.x]);
+        tap(v,319-u);
+    }
+    assert(lv_obj_has_flag(lv_obj_get_child(body,2),LV_OBJ_FLAG_HIDDEN));
+    frame("touched");
+    tap(232,276);
+    assert(page==Settings);
+    shortRead=true;
+    capture(Home,"sd-short");
+    assert(lv_image_get_src(pet_player::image)==&pet_idle);
+    assert(pet_player::availableStates()==5);
+    puts("PASS: six external states and fallback on short read");
+}

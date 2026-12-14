@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>栖页 · 第五组开发交接</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f5f7;color:#1b1b1d;font:16px/1.7 "Microsoft YaHei",sans-serif}main{max-width:1100px;margin:auto;padding:38px 5% 70px}a{color:#184d89;text-underline-offset:4px}h1,h2,h3,p{margin:0 0 12px}h1{font-size:34px;letter-spacing:-1px}h2{font-size:23px;margin-top:36px}small{color:#646469}header{display:flex;align-items:center;justify-content:space-between;gap:15px}header img{width:95px}nav{display:flex;gap:12px;flex-wrap:wrap;margin:12px 0 24px}nav a{padding:8px 16px;background:#222225;color:white;border-radius:24px;text-decoration:none}.twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px}article{padding:20px;background:white;border-radius:16px}article p:last-child{margin:0}h3{font-size:17px;color:#a33d07}img{max-width:100%;display:block;border-radius:10px}table{border-collapse:collapse;width:100%;font-size:15px}td,th{text-align:left;vertical-align:top;padding:13px 8px;border-bottom:1px solid #d7d7db}th{color:#555}td:first-child{width:16%;font-weight:bold}td:last-child{width:33%;overflow-wrap:anywhere}code{color:#81391c;overflow-wrap:anywhere}figure{margin:0}figcaption{color:#606066;font-size:14px;margin-top:8px}@media(max-width:650px){.twocol{grid-template-columns:1fr}td,th{padding:8px 3px;font-size:13px}header img{display:none}h1{font-size:26px}}
+</style>
+<main>
+<header><div><small>电子产品策划与设计　/　第五组　/　2026.12.14</small>
+<h1>栖页 · 从现有工程接手</h1>
+<p>微雪 ESP32-S3-Touch-LCD-3.5B　·　480 × 320 横屏　·　USB 常供电</p></div></header>
+<nav><a href="汇报/栖页_技术周报_2026-12-14.pdf">先看 9 页技术汇报</a><a href="汇报/栖页_工具箱演示.html">点开工具箱</a><a href="firmware/assets/pet/naifrog/动态预览.html">看六种角色动作</a><a href="firmware/README.md">固件使用说明</a></nav>
+<div class="twocol"><article><h3>主板上最后确认的版本</h3><p>语音修订版已完成一轮实机问答。主板能读取 128 GB TF 卡，69 个文件通过读回校验，六种动画共 66 帧。已有触摸、待办、计时及提醒功能。</p></article>
+<article><h3>包内的开发基线</h3><p>包含上述代码及五个新工具、近七天统计。已编译并在 LVGL 模拟器检查，尚未确认这版上板。应用文件为 <code>firmware/build/QiyeHome.ino.bin</code>，2,853,968 字节。先看效果，无需烧录。</p></article></div>
+<h2>已经做到什么程度</h2>
+<div class="twocol"><figure><img src="firmware/奶蛙桌面.png" alt="奶蛙首页与互动"><figcaption>首页、摸头、小睡、休息提示 · LVGL 模拟画面</figcaption></figure><figure><img src="firmware/近七天专注.png" alt="专注图表"><figcaption>专注 → 完成记录 → 近七天 · 示例数据</figcaption></figure></div>
+<h2>改功能前，先看对应文件</h2>
+<p>设备源码集中在 <a href="firmware/QiyeHome/">firmware/QiyeHome/</a>。表内文件名相对于这个目录，Python 工具位于上一级。</p>
+<table><thead><tr><th>模块</th><th>直接复用的能力与边界</th><th>代码入口</th></tr></thead><tbody>
+<tr><td>显示与触摸</td><td>LVGL 横屏渲染、旋转映射、首页与任务、工作台、助手四个入口。改页面从 render() 找对应函数。</td><td>QiyeHome.ino<br>ExperimentUI.h</td></tr>
+<tr><td>任务与专注</td><td>最多 8 条任务。提醒、关联计时、暂停、完成、提前结束与持久化已有实现。七天统计按结束日期写入 7 个槽位，共 56 字节。沿用现有数据格式。</td><td>TaskBook.h · TaskManager.h<br>ExperimentState.h<br>ExperimentUI.h → recordFocus()</td></tr>
+<tr><td>奶蛙</td><td>播放器每 250 ms 读取一帧，复用 39 KiB 缓冲区，读卡失败用内置图。已有摸头、小睡、随机动作、专注和语音动作。多个事件同时发生时的统一决策仍可改进。</td><td>PetPlayer.h · PetTransfer.h<br>ExperimentUI.h → refreshHome()、petReply()<br><a href="firmware/角色页面与TF资源说明.md">角色包格式</a></td></tr>
+<tr><td>体感与工具箱</td><td>已有 QMI8658 采样、动态基线、连续四次方向交替判定和触发锁定。26 秒实测共 1,299 组有效样本。首次回放只在摇动段触发一次。尚无跨人员识别率。</td><td>DeskMotion.h · MotionGesture.h<br>FortuneView.h · ToolboxView.h<br><a href="firmware/趣味工具箱.png">七种玩法</a></td></tr>
+<tr><td>电脑协同</td><td>USB 每 2 秒同步负载和任务状态，6.5 秒无有效帧转离线。已有事件适配和模拟输入。真实 Codex 事件覆盖范围仍需实测。回合结束不等于任务成功。</td><td>pc_companion.py → task()、monitor()<br>Workbench.h → feed()<br><a href="firmware/工作台.png">在线与离线示例</a></td></tr>
+<tr><td>语音与天气</td><td>小智对话和本地语音任务解析已接入。语音单轮松手约 16 秒收到首段。电脑助手通过 Open-Meteo 获取杭州室外天气，桌面数据尚未接入语音问答。MCP 与自研 Agent 属于后续设想。</td><td>VoiceChat.cpp · VoiceAudio.cpp<br>VoiceTask.h · VoiceReminder.h<br>pc_companion.py → weather_frame()</td></tr>
+<tr><td>结构与扩展板</td><td>横屏装配有参考尺寸，3.5B 实物兼容性仍需核对。V2 工程已画出，复核后暂停下单。没有扩展板也能开发以上功能。</td><td><a href="hardware/交付包复核报告.md">V2 复核</a><br><a href="hardware/enclosure/横屏装配核对.svg">装配核对图</a></td></tr>
+</tbody></table>
+<h2>不用主板，先复现已有结果</h2>
+<p>完整解压后阅读 <a href="组内开发说明.txt">组内开发说明</a>。只看演示无需装环境。源码建议用 VS Code 打开整个目录。网页是课堂演示，正式设备逻辑以 C++ 源码为准。</p>
+<div class="twocol"><article><h3>A · 体感识别与实验</h3><p>先回放已有 motion.csv，对照 MotionGesture.h。补充轻摇和碰桌样本，用相同输入比较单阈值与连续换向，记录误触、漏识别和触发延迟。交原始数据、可复现实验脚本和一张对照表。保留现有基线。</p></article>
+<article><h3>B · 奶蛙行为决策</h3><p>先复用工作台和当前动画。用模拟输入处理专注中收到等待、重复上报、提醒结束后恢复、电脑离线四种场景。交独立的行为判断模块、输入输出用例和最小接入说明。无需重画角色或重写串口协议。</p></article></div>
+<h2>如何合并</h2><p>先在群里认领 A 或 B，说明准备修改的文件。两人都基于这份快照。共用的 ExperimentUI.h、固件构建和主板烧录由整合人统一处理。交回改动文件或补丁，附运行步骤、对照结果和未解决的问题，不互相覆盖整套工程。</p>
+<p><small>本包供第五组内部协作。示例图、回放记录、实机结果分别标注。不要公开投放含项目设备配置的压缩包。</small></p>
+</main></html>

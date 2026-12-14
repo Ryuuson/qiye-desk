@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>栖页 · 奶蛙动作预览</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f3f0;color:#20201f;font:15px/1.5 "Microsoft YaHei UI",sans-serif}
+main{max-width:876px;margin:5vh auto;padding:0 20px}
+header,nav,.controls,.stage,.status{display:flex;align-items:center}
+header,.status{justify-content:space-between;gap:10px;flex-wrap:wrap}
+h1{font-size:25px;letter-spacing:.02em;margin:0}
+h1:before{content:"";display:inline-block;width:10px;height:10px;background:#e85d04;border-radius:50%;margin:0 10px 4px 0}
+small,footer,figcaption{color:#6b6b65;font-size:13px}
+button{font:inherit;color:inherit;cursor:pointer;background:white;border:1px solid #deded9;border-radius:12px;padding:9px 16px}
+button:focus-visible{outline:3px solid #ea772a;outline-offset:3px}
+.controls{gap:8px}#play{background:#20201f;color:white;min-width:80px}
+.stage{background:white;border-radius:22px;margin:20px 0;justify-content:space-around;padding:22px 12px;gap:16px;flex-wrap:wrap}
+figure{margin:0;text-align:center}
+figcaption{margin-top:12px}
+.card{width:204px;height:188px;border-radius:16px;position:relative;overflow:hidden;text-align:left}
+.clock{background:#191919;color:#fff}
+.clock:before,.assistant:before{content:"";position:absolute;width:161px;height:161px;border:2px solid #363636;border-radius:50%;left:79px;top:-43px;box-shadow:inset 0 0 0 16px #191919,inset 0 0 0 18px #363636}
+.clock span{position:absolute;top:15px;left:16px;color:#cdcdcd;font-size:16px}
+time{position:absolute;top:47px;left:14px;font:bold 60px/1 "Bahnschrift","Arial",sans-serif;letter-spacing:-2px}
+canvas{display:block;margin:auto}
+.card canvas{position:absolute}
+.clock canvas{top:106px;left:127px;width:71px;height:77px}
+.assistant{width:164px;height:138px;background:#f6f6f4;margin:25px auto}
+.assistant:before{width:122px;height:122px;left:19px;top:0;border-color:#e5e5df;box-shadow:inset 0 0 0 9px #f6f6f4,inset 0 0 0 11px #e5e5df}
+.assistant canvas{top:8px;left:34px}
+.assistant:after{content:"";position:absolute;top:121px;left:32px;width:100px;height:4px;background:#ddd;border-radius:2px}
+.zoom{height:188px;display:grid;align-items:center}
+.zoom canvas{width:174px;height:188px}
+.status{padding:0 3px;margin:0 0 12px}
+strong{font-size:18px}
+#frame{font-variant-numeric:tabular-nums}
+nav{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:10px}
+nav button{padding:10px 0 12px;border:2px solid transparent;background:#fff}
+nav button:hover{background:#fafaf8}
+nav button[aria-pressed=true]{border-color:#e85d04;background:#fff8f1}
+nav canvas{width:71px;height:77px;margin-bottom:5px}
+footer{margin:18px 2px}
+@media(max-width:740px){nav{grid-template-columns:repeat(3,1fr)}main{margin:22px auto;padding:0 12px}.stage{gap:12px;padding:14px 6px}h1{font-size:21px}}
+@media(max-width:450px){.stage figure:first-child{width:100%}.clock{margin:auto}.zoom canvas{width:139px;height:151px}.zoom{height:164px}.assistant{margin:13px auto}}
+</style>
+<main>
+<header><h1>栖页 · 奶蛙</h1><div class="controls"><button id="play">暂停</button><button id="step">下一帧</button></div></header>
+<section class="stage">
+<figure><div class="card clock"><span>北京时间</span><time>10:08</time><canvas></canvas></div><figcaption>桌面尺寸 · 71 × 77</figcaption></figure>
+<figure><div class="card assistant"><canvas></canvas></div><figcaption>助手原尺寸 · 96 × 104</figcaption></figure>
+<figure><div class="zoom"><canvas></canvas></div><figcaption>动作放大</figcaption></figure>
+</section>
+<div class="status"><strong id="state"></strong><small id="frame"></small></div>
+<nav aria-label="切换角色状态"></nav>
+<footer>点选动作查看不同尺寸。每帧 250 毫秒，按 TF 卡资源循环播放。实机桌面显示待机或专注，助手页可预览全部六种状态。</footer>
+</main>
+<script>
+const clips=__TIMELINE__;
+const labels={idle:'待机',task:'任务',focus:'专注',listening:'聆听',thinking:'思考',speaking:'回答'};
+const $=s=>document.querySelector(s);
+const large=[...document.querySelectorAll('.stage canvas')];
+const sprites=new Image();
+let active='idle',tick=0,timer;
+const choices=Object.keys(clips).map(key=>{
+  const button=document.createElement('button');
+  button.append(document.createElement('canvas'),labels[key]);
+  button.onclick=()=>{active=key;tick=0;draw();if(timer)run(true)};
+  $('nav').append(button);
+  return [key,button];
+});
+for(const canvas of document.querySelectorAll('canvas')){canvas.width=96;canvas.height=104}
+function paint(canvas,key){
+  const frames=clips[key],ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,96,104);
+  ctx.drawImage(sprites,0,104*frames[tick%frames.length],96,104,0,0,96,104);
+}
+function draw(){
+  const n=clips[active].length;
+  $('#state').textContent=labels[active];
+  $('#frame').textContent='第 '+(tick%n+1)+' / '+n+' 帧　·　'+n/4+' 秒一轮';
+  for(const canvas of large)paint(canvas,active);
+  for(const [key,button] of choices){
+    button.setAttribute('aria-pressed',key===active);
+    paint(button.firstChild,key);
+  }
+}
+function advance(){tick++;draw()}
+function run(on){
+  clearInterval(timer);
+  timer=on?setInterval(advance,250):null;
+  $('#play').textContent=on?'暂停':'播放';
+}
+$('#play').onclick=()=>run(!timer);
+$('#step').onclick=()=>{run(false);advance()};
+const clock=new Intl.DateTimeFormat('zh-CN',{hour:'2-digit',minute:'2-digit',timeZone:'Asia/Shanghai',hourCycle:'h23'});
+function displayTime(){$('time').textContent=clock.format(new Date())}
+displayTime();setInterval(displayTime,10000);
+sprites.onload=()=>{draw();run(!matchMedia('(prefers-reduced-motion: reduce)').matches)};
+sprites.src='data:image/png;base64,__PIXELS__';
+</script>
+</html>

@@ -1,0 +1,168 @@
+"""Qiye desktop companion. USB output only. No prompts or tool arguments stored."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import sqlite3
+import sys
+import time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.request import urlopen
+
+ROOT = Path(__file__).resolve().parent
+TOOLS = ROOT / ".debug-tools"
+STATES = ("idle", "running", "waiting", "done", "failed")
+EVENTS = {"UserPromptSubmit": "running", "PermissionRequest": "waiting",
+          "PostToolUse": "running", "Stop": "done", "Interrupt": "failed"}
+
+
+def database():
+    folder = Path(os.getenv("LOCALAPPDATA", Path.home())) / "Qiye"
+    folder.mkdir(exist_ok=True)
+    db = sqlite3.connect(folder / "workbench.db", isolation_level=None)
+    db.execute("""CREATE TABLE IF NOT EXISTS jobs(
+        id TEXT PRIMARY KEY, source TEXT, state INTEGER, started REAL, changed REAL)""")
+    return db
+
+
+def report(db, key, source, state, restart=False):
+    now = time.time()
+    db.execute("BEGIN IMMEDIATE")
+    if state == "idle":
+        db.execute("DELETE FROM jobs WHERE id=?", (key,))
+    else:
+        db.execute("""INSERT INTO jobs VALUES(?,?,?,?,?)
+            ON CONFLICT(id) DO UPDATE SET state=excluded.state, changed=excluded.changed,
+            started=CASE WHEN ? OR jobs.state>=3 THEN excluded.started ELSE jobs.started END""",
+                   (key, source, STATES.index(state), now, now, restart))
+    db.commit()
+
+
+def task(db):
+    now = time.time()
+    db.execute("DELETE FROM jobs WHERE changed < ? OR (state>=3 AND changed < ?)",
+               (now - 21600, now - 90))
+    row = db.execute("""SELECT source,state,started,changed FROM jobs
+        ORDER BY (state=2) DESC, (state=1) DESC, changed DESC LIMIT 1""").fetchone()
+    if not row:
+        return 0, 0, "AI"
+    source, state, start, changed = row
+    return state, max(0, int((now if state < 3 else changed) - start)), source
+
+
+def hook(db, event):
+    name = event["hook_event_name"]
+    session = hashlib.sha256(event["session_id"].encode()).hexdigest()
+    report(db, session, "Codex", EVENTS[name], name == "UserPromptSubmit")
+
+
+def config():
+    cmd = f'"{sys.executable}" "{Path(__file__).resolve()}" hook'
+    handler = [{"hooks": [{"type": "command", "command": cmd, "timeout": 3}]}]
+    print(json.dumps({"hooks": {name: handler for name in EVENTS}}, indent=2))
+
+
+def weather_frame():
+    # Hangzhou city centre. Never send device identifiers or task data.
+    url = ("https://api.open-meteo.com/v1/forecast?latitude=30.27&longitude=120.16"
+           "&current=temperature_2m,relative_humidity_2m,weather_code&timeformat=unixtime")
+    with urlopen(url, timeout=5) as response:
+        current = json.load(response)["current"]
+    if abs(time.time()-current["time"]) > 1800:
+        raise ValueError("天气数据已过期")
+    temp = round(current["temperature_2m"])
+    humidity = round(current["relative_humidity_2m"])
+    return f"@HZ|{temp}|{humidity}|{current['weather_code']}\n"
+
+
+def monitor(db, port, weather=True):
+    sys.path.extend(str(TOOLS / d) for d in ("pc-libs", "esptool-py"))
+    import psutil
+    import serial
+    from serial.tools import list_ports
+    if port == "auto":
+        ports = [p.device for p in list_ports.comports() if (p.vid, p.pid) == (0x303A, 0x1001)]
+        if len(ports) != 1:
+            raise SystemExit("请确认 USB 数据线，或运行 python pc_companion.py monitor --port COM数字")
+        port = ports[0]
+    link = serial.Serial(baudrate=115200, write_timeout=1)
+    if port:
+        link.port = port
+        link.dtr = link.rts = False
+        link.open()
+        print(f"栖页已打开 {port}，按 Ctrl+C 停止。")
+    disk = os.getenv("SystemDrive", "C:") + "/"
+    before = psutil.net_io_counters()
+    last = time.monotonic()
+    pool = ThreadPoolExecutor(max_workers=1)
+    request = None
+    next_update = 0
+    try:
+        while True:
+            if port and weather and request is None and time.monotonic() >= next_update:
+                request = pool.submit(weather_frame)
+            cpu = round(psutil.cpu_percent(interval=2 if port else 0.5))
+            memory = round(psutil.virtual_memory().percent)
+            used = round(psutil.disk_usage(disk).percent)
+            net = psutil.net_io_counters()
+            now = time.monotonic()
+            scale = (now - last) * 1024
+            down = max(0, round((net.bytes_recv - before.bytes_recv) / scale))
+            up = max(0, round((net.bytes_sent - before.bytes_sent) / scale))
+            before, last = net, now
+            state, seconds, source = task(db)
+            frame = f"@QY1|{cpu}|{memory}|{used}|{down}|{up}|{state}|{seconds}|{source}\n"
+            if not port:
+                print(frame, end="")
+                return
+            link.write(frame.encode("ascii"))
+            if request and request.done():
+                try:
+                    conditions = request.result()
+                except (OSError, ValueError, KeyError, TypeError) as exc:
+                    print(f"杭州天气暂不可用，稍后重试。{exc}")
+                    next_update = now + 120
+                else:
+                    link.write(conditions.encode("ascii"))
+                    print("杭州室外天气已同步 · Open-Meteo https://open-meteo.com/")
+                    next_update = now + 900
+                request = None
+    except KeyboardInterrupt:
+        pass
+    except serial.SerialException as exc:
+        raise SystemExit(f"串口中断，请重新连接并启动。{exc}")
+    finally:
+        pool.shutdown(wait=False)
+        link.close()
+
+
+def main():
+    cli = argparse.ArgumentParser(description=__doc__)
+    commands = cli.add_subparsers(dest="action", required=True)
+    commands.add_parser("preview")
+    commands.add_parser("hook")
+    commands.add_parser("config")
+    live = commands.add_parser("monitor")
+    live.add_argument("--port", default="auto")
+    live.add_argument("--no-weather", action="store_true")
+    status = commands.add_parser("status")
+    status.add_argument("state", choices=STATES)
+    status.add_argument("--source", default="Script")
+    args = cli.parse_args()
+    if args.action == "config":
+        return config()
+    db = database()
+    if args.action == "hook":
+        hook(db, json.loads(sys.stdin.buffer.read()))
+    elif args.action == "status":
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}", args.source):
+            cli.error("来源限 1–24 个英文字母、数字、空格、点、下划线、短横线，首位为字母或数字")
+        report(db, "manual:" + args.source, args.source, args.state)
+    else:
+        monitor(db, getattr(args, "port", None), not getattr(args, "no_weather", False))
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,10 @@
+* text=auto
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.rgba binary
+*.a binary
+*.epro2 binary
+*.pptx binary
+*.pdf binary
+**/libraries/** linguist-vendored
+firmware/QiyeHome/qiye_*.c linguist-generated

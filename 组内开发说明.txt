@@ -1,0 +1,49 @@
+栖页 QIYE｜第五组内部交接｜2026-12-14
+Git 克隆后先阅读 CONTRIBUTING.md。Git 版不附 EXE 和编译产物，下文的包内二进制文件仅指旧 ZIP 快照。
+在项目根目录先打开 00_栖页组内交接.html。
+只了解现有进度不需要主板或开发环境。先看页面里的技术周报和离线演示。
+工程以 firmware/QiyeHome 为准。组员各改自己负责的文件，回传时带上复现命令和实际输出。
+
+一、在 Windows 电脑上复现（以下命令都从解压后的项目根目录运行）
+建议 Python 3.10 或更高版本。无需连接设备。
+  python -m pip install pyserial==3.5 psutil==7.2.2
+  python firmware/.debug-tools/motion_capture.py replay
+  python firmware/pc_companion.py preview
+
+体感组员
+  原始记录在 firmware/.debug-tools/motion.csv，无表头。每行依次为毫秒、加速度有效、陀螺仪有效、ax ay az（g）、gx gy gz（度/秒）。
+  提示阶段为 0–6 秒静置、6–12 秒打字、12–19 秒轻转、19–26 秒左右晃动。stats 统计时取各段中间区间。
+  现有样本共 1306 行，两项都有效的 1299 行。以 MotionGesture.h 为准，默认 0.45 g、30 度/秒，原始记录在 22.201 秒触发一次。
+  使用 replay 参数回放。无参数运行会尝试连接项目板采样，采样前把原始 CSV 留存，避免覆盖。新数据另命名，记录动作次数和时间段。
+  实验建议比较单次越阈值、提高阈值、连续换向三种方案。参数调整和评估用不同记录。没有新增实测时只报告本轮回放结果。
+
+行为组员
+  不需要 Codex 账号。用以下两行模拟等待并打印串口帧。将 waiting 换成 running、done、failed 可模拟其他状态，最后用 idle 清掉这条演示记录。
+  python firmware/pc_companion.py status waiting --source TeamDemo
+  python firmware/pc_companion.py preview
+  python firmware/pc_companion.py status idle --source TeamDemo
+  @QY1 的顺序是 CPU、内存、系统盘、下载、上传、状态、秒数、来源。状态码 0 空闲，1 运行，2 等待，3 本轮结束，4 中断。多任务时等待优先。
+  主界面从 ExperimentUI.h 的 updateWorkbench、refreshHome、petReply 入手。复用 PetPlayer.h 中的 Pose。
+  建议单独新增 PetBehavior.h，输入当前时间、专注、等待、提醒、在线状态，返回角色动作和提示，避免直接操作界面或串口。
+  重点看等待事件重复到达时只提示一次，专注不被重置，提醒结束后恢复当前状态，断线后不残留等待提示。
+
+二、需要编译时
+  包内含本项目使用的库、lv_conf.h、SensorLib、Windows Arduino CLI 和指定主板的烧录工具。未附 ESP32 编译器及核心缓存。
+  第一次编译前在 Windows PowerShell 中运行以下命令，需要联网下载 ESP32 Arduino 核心和工具。请留出数 GB 磁盘空间。
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\setup-team.ps1
+  powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\build.ps1
+  工程参数由原脚本指定。ESP32-S3，16 MB Flash，OPI PSRAM，DIO 40 MHz，3 MiB 应用分区。不要用默认开发板配置替代。
+  编译会更新本地 build 目录。压缩包中的已编译应用可以作为原始对照。编译不自动烧录。
+  可选的 Windows LVGL 离屏测试（在 .debug-tools 下安装 Zig，首次构建较慢）
+  python -m pip install --target firmware/.debug-tools/validation-tools ziglang==0.17.1
+  python firmware/.debug-tools/zig-cache/landscape-render.py lib ui tools
+  python firmware/.debug-tools/zig-cache/landscape-render.py ui week
+  也可把 week 换为 report、motion 或 fortune。输出为 zig-cache 下的 RGB565 原始帧。此模拟器覆盖界面逻辑，无法代替实机音频及传感器测试。
+
+三、仅供持有项目主板的整合人
+  电脑端最新版本含工具箱和七天统计。实际应用文件大小以 SHA256.txt 为准，编译报告中的程序占用和文件长度口径不同。
+  现有项目板使用相同分区时，关掉电脑助手和串口监视器，连接唯一项目板，在 firmware 目录双击 烧录固件.cmd。
+  原脚本按 MAC 限制主板，仅在 0x10000 更新应用。其他板或首次安装不要使用本包直接烧录。未包含整片镜像和设备存储备份。
+  奶蛙资源已经装卡，不需要重新格式化或上传。新电脑可直接使用已生成的字体和动画，无需重建字库。语音使用小智，未随包提供个人账号、离线识别模型和服务令牌。
+  组内使用，勿公开转发。脚本含项目主板标识，设备代码含演示热点配置。第三方库和角色素材许可随对应目录保留。
+

@@ -1,0 +1,18 @@
+﻿Item,Quantity,Specification,Note
+Case screws,4,2.5 x 8 mm plastic self-tapping pan head,rear cover; pilot 2.1mm; not M2.5 machine screw
+PCB screws,4,2.5 x 8 mm plastic self-tapping pan head,PCB to front posts; pilot 2.1mm
+Mainboard screws,4,M2 x 20 mm machine screw pan head,through rear cover and 15mm pillars into existing metal threads; nominal engagement 2.6mm; confirm usable thread depth before tightening
+Mainboard soft washers,4,OD6 ID2.4 x0.5mm foam annulus,compress to nominal 0.3mm; do not overtighten glass against front ledge
+Speaker bridge screws,2,2.0 x 6 mm plastic self-tapping pan head,pilot 1.6mm; 2mm printed bridge; nominal engagement 4mm
+Knob locking screw,1,M3 x 10 mm socket set screw,radial D-flat clamp; exact length must be confirmed in fit coupon
+Knob nut,1,M3 hex nut AF5.5 thickness2.4 nominal,rear-entry antirotation pocket; no heat insert required
+Main harness,1,"JST PHR-5 + SPH-002T-P0.5S x5, 26AWG flexible wire + five 2.54mm female terminals",mate J1; J8 pins 1/29/31/25/27; not direct stacking; branch 3V3/GND/SCL/SDA to sensor; insulate splice
+Front/rear/stand,1,three V2 STL printed parts,PLA/PETG
+Knob cap,1,knob-cap-d6-m3.stl,print separately; choose bore using gauges
+Optical guides,2,ALS and LED lightguide STL,clear material; polish ends; relative brightness sensing
+Black optical sleeve finish,1,opaque paint or black printing material,isolate LED from ALS
+Speaker retention,1,speaker-retaining-bridge.stl + 1.2mm soft pad,pad touches rigid back/magnet only; nominal back gap 1mm; do not press diaphragm
+MIC acoustic gasket,1,soft annular gasket OD4.4 ID2.5mm thickness0.8mm,nominal gap 0.5mm between duct and MIC; leave centre open
+USB power/data cable,1,compact rearward right-angle USB-C plug; external body envelope <=10x8x6mm; cable OD<=4mm,trial fit required; ordinary long straight plug conflicts with control PCB post/speaker rim; no final supplier model selected
+Base mounting pads,1,removable adhesive anti-slip pads,required trial for single-hand 6N press; plain light base may slide
+Sensor wires,1,4-conductor flexible harness + thin insulating foam,3.3V/GND/SCL/SDA harness branch; direct solder without tall pin header; sensor faces side vents
