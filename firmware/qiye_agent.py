@@ -81,9 +81,7 @@ def get_job_status(db):
     return f"{source} {label}，用时 {duration(elapsed)}。"
 
 
-def get_weather():
-    _, temp, humidity, code = pc.weather_frame().strip().split("|")
-    code = int(code)
+def weather_name(code):
     if code <= 3:
         sky = ("晴", "少云", "多云", "阴")[code]
     elif code in (45, 48):
@@ -94,7 +92,36 @@ def get_weather():
         sky = "雷雨"
     else:
         sky = "有雨"
-    return f"杭州当前{sky}，气温 {temp}°C，相对湿度 {humidity}%。数据来自 Open-Meteo。"
+    return sky
+
+
+def get_weather(question, db):
+    cached = pc.recent_weather(db)
+    if cached:
+        (temp, humidity, code), days = cached[1]
+    else:
+        snapshot = pc.weather_data()
+        pc.save_weather(db, snapshot)
+        (temp, humidity, code), days = snapshot
+    forecast = any(word in question for word in ("明天", "后天", "最高", "最低", "预报", "带伞", "降水", "会下雨", "几率"))
+    source = "数据来自 Open-Meteo。"
+    if not forecast:
+        return f"杭州当前{weather_name(code)}，气温 {temp}°C，相对湿度 {humidity}%。{source}"
+    today = int((time.time() + 8 * 3600) // 86400)
+    offset = 2 if "后天" in question else 1 if "明天" in question else 0
+    requested = today + offset
+    if requested not in days:
+        return "暂时查不到这一天的杭州预报。"
+    stamp = date(1970, 1, 1) + timedelta(days=requested)
+    low, high, probability, code = days[requested]
+    result = f"杭州 {stamp.month} 月 {stamp.day} 日预报，{weather_name(code)}，{low} 至 {high}°C。"
+    if probability >= 0:
+        result += f"日内最高降水概率 {probability}%。"
+        if "带伞" in question:
+            result += "建议带伞。" if probability >= 50 else "出门前再看一下实况。"
+    else:
+        result += "暂时没有降水概率。"
+    return result + source
 
 
 def get_pc_status():
@@ -110,7 +137,7 @@ def get_pc_status():
 TOOLS = {
     "get_briefing": ("合并查看今日待办、专注、电脑任务和陪伴状态", ("今日简报", "今天的简报", "今日概览", "今天的情况", "桌面简报", "今天怎么样")),
     "get_focus_week": ("近七天专注统计和昨天、今天的时长对比", ("近七天", "近7天", "最近七天", "最近一周", "专注趋势", "昨天专注", "昨天学了")),
-    "get_weather": ("杭州此刻的室外天气、气温和湿度", ("天气", "气温", "湿度", "下雨", "带伞")),
+    "get_weather": ("杭州实况和今天至后天的气温范围、日内最高降水概率", ("天气", "气温", "湿度", "下雨", "带伞", "降水", "多少度")),
     "get_pc_status": ("电脑 CPU、内存和系统盘占用率", ("cpu", "内存", "占用", "系统盘", "电脑忙", "电脑现在忙", "电脑状态", "电脑负载")),
     "get_job_status": ("电脑工作台上报的任务状态和用时", ("工作台", "程序", "编译", "电脑任务", "任务进度", "运行完", "跑完")),
     "get_focus_stats": ("今日专注、剩余计时和累计专注", ("专注", "计时", "学习", "番茄", "学了")),
@@ -135,7 +162,7 @@ def model_choices(question):
     payload = {
         "model": os.environ["QIYE_LLM_MODEL"],
         "messages": [
-            {"role": "system", "content": "按提问顺序为每项问题选择只读工具。相同工具只选一次。不能执行操作。不支持的请求不要调用工具。天气仅支持杭州当前状况。"},
+            {"role": "system", "content": "按提问顺序为每项问题选择只读工具。相同工具只选一次。不能执行操作。不支持的请求不要调用工具。天气仅支持杭州实况和今明后三天。"},
             {"role": "user", "content": question},
         ],
         "tools": [{"type": "function", "function": {
@@ -166,16 +193,16 @@ def read_tool(name, question, db, data):
     if name == "get_pc_status":
         return get_pc_status()
     if name == "get_weather":
-        if any(word in question for word in ("昨天", "明天", "后天", "预报", "下周", "未来", "一周", "七天", "周末")):
-            return "目前只接入了杭州实况天气，无法查询历史或预报。"
-        location = re.split(r"天气|气温|湿度|下雨|带伞", question)[0]
-        location = re.sub(r"请问|帮我|告诉我|查一下|查询|看看|今天|今日|现在|当前|此刻|实时|室外|出门|我|想知道|要不要|需要|会不会|会|要|的|[，,。？?\s]", "", location)
+        if any(word in question for word in ("昨天", "大后天", "下周", "一周", "七天", "周末")):
+            return "目前只接入了杭州今天、明天和后天的天气。"
+        location = re.split(r"天气|气温|湿度|下雨|带伞|降水|多少度", question)[0]
+        location = re.sub(r"请问|帮我|告诉我|查一下|查询|看看|今天|今日|明天|后天|现在|当前|此刻|实时|室外|出门|我|想知道|要不要|需要|会不会|会|要|的|最高|最低|[，,。？?\s]", "", location)
         if location not in ("", "杭州", "杭州市"):
             return "当前只接入了杭州的室外天气。可以问「杭州现在天气怎么样」。"
         try:
-            return get_weather()
+            return get_weather(question, db)
         except (OSError, ValueError, KeyError, TypeError):
-            return "暂时查不到杭州当前天气。"
+            return "天气服务暂不可用，没有取得杭州天气数据。"
 
 
 class Session:
@@ -185,6 +212,8 @@ class Session:
 
     def ask(self, question, db, use_model=False, after=0):
         short = question.strip(" ？?。呢呀啊")
+        if short in ("明天", "那明天", "后天", "那后天") and "get_weather" in self.topics:
+            question = short.lstrip("那") + "杭州天气"
         if short in ("昨天", "那昨天", "和昨天比", "比昨天多吗", "上一天") and any(
                 key in self.topics for key in ("get_briefing", "get_focus_stats", "get_focus_week")):
             question = "昨天专注了多久"

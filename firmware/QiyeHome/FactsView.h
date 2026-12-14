@@ -7,7 +7,10 @@ static constexpr Topic topics[]={
     {"奶蛙心情","今天心情怎么样？","相伴日记",PetProfile},
     {"电脑负载","电脑现在忙吗？","电脑助手",Workbench},
     {"任务进度","电脑任务完成了吗？","工作台",Workbench},
-    {"杭州天气","杭州现在天气如何？","电脑助手",Home}
+    {"杭州天气","杭州现在天气如何？","电脑助手",WeatherDetails},
+    {"杭州今日预报","","",WeatherDetails},
+    {"杭州明日预报","","",WeatherDetails},
+    {"杭州后天预报","","",WeatherDetails}
 };
 static Fact topic=Fact::Focus;
 static lv_obj_t *factResult, *factsShortcut;
@@ -69,6 +72,20 @@ static void readFact(Fact which, char (&out)[100]) {
             else snprintf(out,sizeof(out),"杭州  %s  %d°C\n湿度 %d%%，%u 分钟前",sky(w.code),
                           w.temperature,w.humidity,unsigned((millis()-w.updated)/60000));
             break;
+        case Fact::Today:
+        case Fact::Tomorrow:
+        case Fact::AfterTomorrow: {
+            const unsigned offset=(int)which-(int)Fact::Today;
+            auto day=workbench::forecast(localDay(now)+offset,millis());
+            if (!day) strcpy(out,"暂无预报，请连接电脑助手");
+            else {
+                char chance[48]="暂无降水概率";
+                if (day->probability>=0)
+                    snprintf(chance,sizeof(chance),"最高降水概率 %d%%",day->probability);
+                snprintf(out,sizeof(out),"%s  %d 至 %d°C\n%s",sky(day->code),day->low,day->high,chance);
+            }
+            break;
+        }
         case Fact::None: break;
     }
 }
@@ -99,4 +116,71 @@ static void factsPage() {
         lv_obj_set_style_radius(tile,13,0);
     }
     updateFacts();
+}
+
+static lv_obj_t *weatherNow, *weatherAge, *weatherRows[3][4];
+static void updateWeatherPage() {
+    const auto now=time(nullptr);
+    const auto ticks=millis();
+    const auto &w=workbench::weather;
+    char buf[84];
+    if (w.code>=0 && ticks-w.updated<1800000) {
+        snprintf(buf,sizeof(buf),"现在  %s   %d°C     湿度 %d%%",sky(w.code),w.temperature,w.humidity);
+        updateLabel(weatherNow,buf);
+        const unsigned mins=(ticks-w.updated)/60000;
+        if (mins) snprintf(buf,sizeof(buf),"%u 分钟前同步",mins);
+        else strcpy(buf,"刚刚同步");
+        updateLabel(weatherAge,buf);
+    } else {
+        updateLabel(weatherNow,"暂无实况，请启动电脑助手");
+        updateLabel(weatherAge,"等待同步");
+    }
+    const char *names[]={"今天","明天","后天"};
+    for (unsigned i=0;i<3;++i) {
+        auto &row=weatherRows[i];
+        time_t at=now+i*86400;
+        tm date{};
+        if (board_clock::validEpoch(now) && localtime_r(&at,&date))
+            snprintf(buf,sizeof(buf),"%s %02d/%02d",names[i],date.tm_mon+1,date.tm_mday);
+        else strcpy(buf,names[i]);
+        updateLabel(row[0],buf);
+        auto d=workbench::forecast(localDay(now)+i,ticks);
+        updateLabel(row[1],d ? sky(d->code) : "--");
+        if (d) snprintf(buf,sizeof(buf),"%d 至 %d°C",d->low,d->high);
+        updateLabel(row[2],d ? buf : "--");
+        if (d && d->probability>=0) snprintf(buf,sizeof(buf),"%d%%",d->probability);
+        else strcpy(buf,"--");
+        updateLabel(row[3],buf);
+    }
+}
+static void weatherPage() {
+    text(body,"杭州天气",16,15,182);
+    styleButton(button("查数据",230,6,108,44,[](lv_event_t *){
+        topic=Fact::Weather; page=Facts; render();
+    }),ButtonTone::Ghost);
+    styleButton(button("返回桌面",348,6,116,44,navigate,Home),ButtonTone::Ghost);
+    auto current=panel(body,16,55,448,77,hero,16);
+    weatherNow=text(current,"",18,12,400);
+    colorText(weatherNow,HeroInk);
+    colorText(text(current,"Open-Meteo",18,43,235),0xffb389);
+    weatherAge=text(current,"",256,43,173);
+    colorText(weatherAge,HeroMuted);
+    lv_obj_set_style_text_align(weatherAge,LV_TEXT_ALIGN_RIGHT,0);
+    const int x[]={26,149,211,333};
+    const int widths[]={118,58,120,126};
+    const char *columns[]={"日期","预报","气温","最高降水概率"};
+    auto list=panel(body,16,174,448,132,paper,14);
+    for (int c=0;c<4;++c) {
+        colorText(text(body,columns[c],x[c],143,widths[c]),muted);
+        for (int i=0;i<3;++i) {
+            auto item=text(list,"",x[c]-16,10+i*44,widths[c]);
+            weatherRows[i][c]=item;
+            if (c==3) {
+                lv_obj_set_style_text_align(item,LV_TEXT_ALIGN_CENTER,0);
+                colorText(item,signal);
+            }
+        }
+    }
+    for (int i=1;i<=2;++i) panel(list,12,44*i,424,1,line,0);
+    updateWeatherPage();
 }

@@ -119,6 +119,31 @@ int main(int argc, char** argv) {
         puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
         return 0;
     }
+    if(argc==2 && !strcmp(argv[1],"weather")) {
+        unsigned day=localDay(demoNow(nullptr));
+        auto feed=[](const std::string &msg) {
+            for (char c:msg) workbench::feed(c,millis());
+        };
+        feed("@HZ|12|64|3\n");
+        feed("@HD|"+std::to_string(day)+"|9|14|28|3\n");
+        feed("@HD|"+std::to_string(day+1)+"|6|13|78|61\n");
+        feed("@HD|"+std::to_string(day+2)+"|4|15|8|1\n");
+        capture(Home,"weather-home");
+        tap(88,81);
+        assert(page==WeatherDetails);
+        assert(!strcmp(lv_label_get_text(weatherRows[1][3]),"78%"));
+        frame("weather-detail");
+        char reply[100];
+        readFact(qiye::parseVoiceFact("明天要带伞吗？"),reply);
+        assert(strstr(reply,"78%"));
+        hostMillis+=1800000;
+        updateWeatherPage();
+        assert(!strcmp(lv_label_get_text(weatherRows[1][3]),"--"));
+        tap(281,26);
+        assert(page==Facts && topic==Fact::Weather);
+        puts("PASS weather: dates, home, forecast, voice and expiry");
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"rest")) {
         capture(Home,"rest-base");
         auto feed=[](const char *msg){

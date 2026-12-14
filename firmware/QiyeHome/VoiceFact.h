@@ -2,7 +2,7 @@
 #include "VoiceReminder.h"
 
 namespace qiye {
-enum class Fact : uint8_t { Focus, Tasks, Pet, Computer, Job, Weather, None };
+enum class Fact : uint8_t { Focus, Tasks, Pet, Computer, Job, Weather, Today, Tomorrow, AfterTomorrow, None };
 
 // Reuse the task parser's token matching for both Vosk spacing and cloud punctuation.
 // Match a whole request so a general chat mentioning a task or the weather stays in chat.
@@ -26,7 +26,14 @@ inline Fact parseVoiceFact(const char *text) {
         {Fact::Job,"电脑任务完成了吗"}, {Fact::Job,"编译完了吗"},
         {Fact::Weather,"天气"}, {Fact::Weather,"杭州天气"}, {Fact::Weather,"杭州的天气"},
         {Fact::Weather,"杭州现在天气如何"}, {Fact::Weather,"杭州天气怎么样"},
-        {Fact::Weather,"今天天气怎么样"}, {Fact::Weather,"现在杭州多少度"}
+        {Fact::Weather,"今天天气怎么样"}, {Fact::Weather,"现在杭州多少度"},
+        {Fact::Today,"今天会下雨吗"}, {Fact::Today,"今天要带伞吗"}, {Fact::Today,"出门要带伞吗"},
+        {Fact::Today,"杭州天气预报"}, {Fact::Today,"天气预报"},
+        {Fact::Tomorrow,"明天天气"}, {Fact::Tomorrow,"明天天气怎么样"}, {Fact::Tomorrow,"明天杭州天气"},
+        {Fact::Tomorrow,"明天杭州天气怎么样"}, {Fact::Tomorrow,"杭州明天天气怎么样"},
+        {Fact::Tomorrow,"明天会下雨吗"}, {Fact::Tomorrow,"明天要带伞吗"}, {Fact::Tomorrow,"明天需要带伞吗"},
+        {Fact::AfterTomorrow,"后天天气"}, {Fact::AfterTomorrow,"后天天气怎么样"},
+        {Fact::AfterTomorrow,"后天杭州天气"}, {Fact::AfterTomorrow,"后天会下雨吗"}, {Fact::AfterTomorrow,"后天要带伞吗"}
     };
     for (auto &phrase:phrases) {
         const char *candidate=at;

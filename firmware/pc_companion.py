@@ -27,6 +27,7 @@ def database():
     db.execute("""CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, source TEXT, state INTEGER, started REAL, changed REAL)""")
     db.execute("CREATE TABLE IF NOT EXISTS device (id INTEGER PRIMARY KEY, received REAL, summary TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS weather (id INTEGER PRIMARY KEY, received REAL, snapshot TEXT)")
     return db
 
 
@@ -80,17 +81,48 @@ def config():
     print(json.dumps({"hooks": {name: handler for name in EVENTS}}, indent=2))
 
 
-def weather_frame():
+def weather_data():
     # Hangzhou city centre. Never send device identifiers or task data.
     url = ("https://api.open-meteo.com/v1/forecast?latitude=30.27&longitude=120.16"
-           "&current=temperature_2m,relative_humidity_2m,weather_code&timeformat=unixtime")
+           "&current=temperature_2m,relative_humidity_2m,weather_code"
+           "&daily=temperature_2m_min,temperature_2m_max,precipitation_probability_max,weather_code"
+           "&forecast_days=3&timezone=Asia%2FShanghai&timeformat=unixtime")
     with urlopen(url, timeout=5) as response:
-        current = json.load(response)["current"]
+        response_data = json.load(response)
+    current = response_data["current"]
     if abs(time.time()-current["time"]) > 1800:
         raise ValueError("天气数据已过期")
     temp = round(current["temperature_2m"])
     humidity = round(current["relative_humidity_2m"])
-    return f"@HZ|{temp}|{humidity}|{current['weather_code']}\n"
+    daily = response_data.get("daily", {})
+    days = {}
+    for i, midnight in enumerate(daily.get("time", [])):
+        day = (midnight + response_data["utc_offset_seconds"]) // 86400
+        low, high, probability, code = (daily[key][i] for key in (
+            "temperature_2m_min", "temperature_2m_max", "precipitation_probability_max", "weather_code"))
+        if None not in (low, high, code):
+            days[day] = (round(low), round(high), -1 if probability is None else round(probability), code)
+    return (temp, humidity, current["weather_code"]), days
+
+
+def weather_frame(data):
+    (temp, humidity, code), days = data
+    frames = [f"@HZ|{temp}|{humidity}|{code}\n"]
+    for day, (low, high, probability, sky) in days.items():
+        frames.append(f"@HD|{day}|{low}|{high}|{probability}|{sky}\n")
+    return "".join(frames)
+
+
+def save_weather(db, data):
+    db.execute("INSERT OR REPLACE INTO weather VALUES(1, ?, ?)", (time.time(), json.dumps(data)))
+
+
+def recent_weather(db, since=0):
+    row = db.execute("SELECT received,snapshot FROM weather WHERE id=1 AND received>?",
+                     (max(since, time.time()-900),)).fetchone()
+    if row:
+        current, daily = json.loads(row[1])
+        return row[0], (current, {int(day): values for day, values in daily.items()})
 
 
 def policy_frame(row):
@@ -171,11 +203,12 @@ def monitor(db, port, weather=True, context_stdin=False):
     pool = ThreadPoolExecutor(max_workers=1)
     request = None
     next_update = 0
+    weather_sent = 0
     next_clock = 0
     try:
         while True:
             if port and weather and request is None and time.monotonic() >= next_update:
-                request = pool.submit(weather_frame)
+                request = pool.submit(weather_data)
             cpu = round(psutil.cpu_percent(interval=2 if port else 0.5))
             memory = round(psutil.virtual_memory().percent)
             used = round(psutil.disk_usage(disk).percent)
@@ -204,10 +237,14 @@ def monitor(db, port, weather=True, context_stdin=False):
                     print(f"杭州天气暂不可用，稍后重试。{exc}")
                     next_update = now + 120
                 else:
-                    link.write(conditions.encode("ascii"))
-                    print("杭州室外天气已同步 · Open-Meteo https://open-meteo.com/")
-                    next_update = now + 900
+                    save_weather(db, conditions)
                 request = None
+            fresh = recent_weather(db, weather_sent)
+            if fresh:
+                weather_sent, conditions = fresh
+                link.write(weather_frame(conditions).encode("ascii"))
+                print("杭州实况与预报已同步 · Open-Meteo https://open-meteo.com/")
+                next_update = now + max(0, weather_sent + 900 - time.time())
     except KeyboardInterrupt:
         pass
     except serial.SerialException as exc:

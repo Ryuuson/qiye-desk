@@ -61,6 +61,16 @@ struct Weather {
     uint32_t updated;
 };
 static Weather weather{0,0,-1,0};
+struct Forecast {
+    unsigned day;
+    int low, high, probability, code;
+    uint32_t updated;
+};
+static Forecast outlook[3];
+static const Forecast *forecast(unsigned day,uint32_t now) {
+    const auto &item=outlook[day%3];
+    return day && item.day==day && now-item.updated<1800000 ? &item : nullptr;
+}
 enum CaptureRequest { None, Prompt, Baseline, Guided };
 static CaptureRequest requestMotion;
 static unsigned motionSetting;
@@ -119,6 +129,13 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     if (sscanf(line,"@HZ|%3d|%3d|%2d%n",&temp,&humidity,&code,&end)==3 &&
         end==(int)size && temp>=-60 && temp<=60 && humidity>=0 && humidity<=100 && code>=0) {
         weather={temp,humidity,code,now};
+        return false;
+    }
+    Forecast item{};
+    if (sscanf(line,"@HD|%6u|%3d|%3d|%3d|%2d%n",&item.day,&item.low,&item.high,
+               &item.probability,&item.code,&end)==5 && end==int(size)) {
+        item.updated=now;
+        outlook[item.day%3]=item;
         return false;
     }
     unsigned mg,dps;

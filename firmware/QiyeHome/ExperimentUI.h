@@ -26,7 +26,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album, Facts };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album, Facts, WeatherDetails };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -911,6 +911,10 @@ static void homePage() {
         else if (workbench::cueActive && !desk_motion::recording) {
             workbench::cueActive=false;
             page=PcEvents;
+            render();
+        } else if (!surprised && !desk_motion::recording && workbench::weather.code>=0 &&
+                   millis()-workbench::weather.updated<1800000) {
+            page=WeatherDetails;
             render();
         }
     }, LV_EVENT_CLICKED, nullptr);
@@ -1839,7 +1843,8 @@ static void render() {
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
-                            page == PcEvents || page == PetDiary || page == PetProfile || page == Album || page == Facts;
+                            page == PcEvents || page == PetDiary || page == PetProfile || page == Album || page == Facts ||
+                            page == WeatherDetails;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1867,6 +1872,7 @@ static void render() {
         case PetProfile: petProfilePage(); break;
         case Album: albumPage(); break;
         case Facts: factsPage(); break;
+        case WeatherDetails: weatherPage(); break;
         case Fortune: fortunePage(); break;
         case Toolbox: toolboxPage(); break;
         case ToolPlay: toolPlayPage(); break;
@@ -2111,6 +2117,7 @@ static void tick(lv_timer_t *) {
     if (page == ToolPlay) updateTool(millis());
     if (page == Album) updateAlbum(millis());
     if (page == Facts) updateFacts();
+    if (page == WeatherDetails) updateWeatherPage();
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
     else {
         workbench::restRequested=false;
