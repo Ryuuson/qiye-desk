@@ -119,6 +119,24 @@ int main(int argc, char** argv) {
         puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
         return 0;
     }
+    if(argc==2 && !strcmp(argv[1],"rest")) {
+        capture(Home,"rest-base");
+        auto feed=[](const char *msg){
+            for (char c:std::string(msg)) workbench::feed(c,millis());
+            refreshHome(millis(),0);
+        };
+        feed("@QF|0\n@QR|30\n@QY1|9|52|45|30|1|0|0|AI\n");
+        assert(surprised && strstr(lv_label_get_text(clockCaption),"半小时"));
+        lv_refr_now(screen);frame("rest-cue");
+        hostMillis+=2300;
+        feed("@QF|1\n@QR|30\n");
+        assert(!surprised && !workbench::restRequested);
+        timer.configure(600000,false);timer.start(millis());
+        feed("@QF|0\n@QR|30\n");
+        assert(!surprised && timer.active());
+        puts("PASS rest: once, quiet and timer");
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"facts")) {
         voice_audio::audio.speech=voice_audio::SpeechResult::Recognized;
         strcpy(voice_audio::audio.transcript,"还有几个待办");

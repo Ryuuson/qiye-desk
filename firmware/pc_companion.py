@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+from queue import SimpleQueue
 import re
 import sqlite3
 import sys
@@ -100,30 +101,51 @@ def policy_frame(row):
     return b"@QF|1\n" if quiet else b"@QF|0\n"
 
 
-def context_frames(stream, live):
+WATCH_EVENTS = {"job_started": "running", "job_ended": "done", "job_failed": "failed"}
+
+
+def context_records(stream, live):
     for line in stream:
         try:
             row = json.loads(line)
             if live and (row["mode"] != "live" or abs(time.time() - row["ts"]) > 5):
                 continue
-            yield policy_frame(row)
+            policy = policy_frame(row)
+            events = row["events"]
+            rest = "continuous_work" in events and policy == b"@QF|0\n"
+            jobs = [WATCH_EVENTS[event] for event in events if event in WATCH_EVENTS]
+            yield policy, rest, jobs
         except (KeyError, TypeError, ValueError):
             print("已忽略格式不符的环境记录", file=sys.stderr)
 
 
 class ContextReader:
-    """Read stdin independently so the USB loop never waits for the collector."""
-    def __init__(self):
-        self.latest = None
-        Thread(target=self.read, daemon=True).start()
+    """Keep one-shot events between USB refreshes. Discard application details immediately."""
+    def __init__(self, stream):
+        self.inbox = SimpleQueue()
+        self.policy = b""
+        self.watching = False
+        self.last = 0
+        Thread(target=self.read, args=(stream,), daemon=True).start()
 
-    def read(self):
-        for frame in context_frames(sys.stdin, live=True):
-            self.latest = time.monotonic(), frame
+    def read(self, stream):
+        for record in context_records(stream, live=True):
+            self.inbox.put((time.monotonic(), *record))
 
-    def frame(self):
-        sample = self.latest
-        return sample[1] if sample and time.monotonic() - sample[0] < 5 else b""
+    def frame(self, db):
+        rest = False
+        while not self.inbox.empty():
+            self.last, self.policy, event, jobs = self.inbox.get()
+            rest = (rest or event) and self.policy == b"@QF|0\n"
+            for state in jobs:
+                self.watching = state == "running"
+                report(db, "context:watch", "Watch", state, restart=self.watching)
+        if not self.policy or time.monotonic() - self.last >= 5:
+            if self.watching:
+                report(db, "context:watch", "Watch", "idle")
+                self.watching = False
+            return b""
+        return self.policy + (b"@QR|30\n" if rest else b"")
 
 
 def monitor(db, port, weather=True, context_stdin=False):
@@ -142,7 +164,7 @@ def monitor(db, port, weather=True, context_stdin=False):
         link.dtr = link.rts = False
         link.open()
         print(f"栖页已打开 {port}，按 Ctrl+C 停止。")
-    context = ContextReader() if context_stdin else None
+    context = ContextReader(sys.stdin) if context_stdin else None
     disk = os.getenv("SystemDrive", "C:") + "/"
     before = psutil.net_io_counters()
     last = time.monotonic()
@@ -163,12 +185,12 @@ def monitor(db, port, weather=True, context_stdin=False):
             down = max(0, round((net.bytes_recv - before.bytes_recv) / scale))
             up = max(0, round((net.bytes_sent - before.bytes_sent) / scale))
             before, last = net, now
+            policy = context.frame(db) if context else b""
             state, seconds, source = task(db)
             frame = f"@QY1|{cpu}|{memory}|{used}|{down}|{up}|{state}|{seconds}|{source}\n"
             if not port:
                 print(frame, end="")
                 return
-            policy = context.frame() if context else b""
             if now >= next_clock:
                 link.write(f"@QT|{int(time.time())}\n".encode("ascii"))
                 next_clock = now + 30
@@ -213,8 +235,12 @@ def main():
     if args.action == "config":
         return config()
     if args.action == "context-preview":
-        for frame in context_frames(sys.stdin, live=False):
+        for frame, rest, jobs in context_records(sys.stdin, live=False):
             print(frame.decode("ascii"), end="", flush=True)
+            if rest:
+                print("@QR|30", flush=True)
+            for state in jobs:
+                print(f"Watch {state}", flush=True)
         return
     db = database()
     if args.action == "hook":

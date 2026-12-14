@@ -819,6 +819,13 @@ static void refreshHome(uint32_t now, uint32_t inactive) {
     const bool busy=motionPrompt || desk_motion::recording || reminderOverlay;
     const bool interacting=surprised && now-petStart<2200;
     const bool cue=workbench::showCue(now,busy || interacting || timer.active() || !workbench::online(now));
+    if (workbench::restRequested) {
+        workbench::restRequested=false;
+        if (!busy && !interacting && !cue && !timer.active() && !workbench::quietNow(now) && workbench::online(now)) {
+            petReply("半小时啦，歇一歇",pet_player::Speaking,now);
+            return;
+        }
+    }
     if (busy || interacting) return;
     surprised=false;
     const uint32_t idle=inactive<now-homeSince ? inactive : now-homeSince;
@@ -2090,7 +2097,10 @@ static void tick(lv_timer_t *) {
     if (page == Album) updateAlbum(millis());
     if (page == Facts) updateFacts();
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
-    else workbench::showCue(millis(),true);
+    else {
+        workbench::restRequested=false;
+        workbench::showCue(millis(),true);
+    }
     updateWorkbench();
     updateClock();
     updateTimer();

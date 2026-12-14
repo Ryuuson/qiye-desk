@@ -65,6 +65,7 @@ enum CaptureRequest { None, Prompt, Baseline, Guided };
 static CaptureRequest requestMotion;
 static unsigned motionSetting;
 static bool summaryRequested;
+static bool restRequested;
 static uint32_t hostEpoch;
 static bool online(uint32_t now) {
     return current.source[0] && now - received < 6500;
@@ -89,6 +90,10 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     line[size] = 0;
     if (!strcmp(line,"@QM")) {
         summaryRequested = true;
+        return false;
+    }
+    if (!strcmp(line,"@QR|30")) {
+        restRequested = true;
         return false;
     }
     if (!strcmp(line,"@QF|0") || !strcmp(line,"@QF|1")) {

@@ -23,7 +23,7 @@ if 'ui' in sys.argv:
     code = ui[ui.index('LV_FONT_DECLARE'):ui.index('static void applySpokenTask()')]
     (out/'screen.inc').write_text(code+'\n}\n', encoding='utf-8')
     call(['c++','-std=c++17','-O1','-o','zig-cache/render.exe',*incs,'zig-cache/host.cpp','../QiyeHome/DesktopArt.cpp','../QiyeHome/PetArt.cpp','zig-cache/render.lib'])
-    if sys.argv[-1] in ('fortune','motion','report','tools','week','ai','gap','diary','album','facts'):
+    if sys.argv[-1] in ('fortune','motion','report','tools','week','ai','gap','diary','album','facts','rest'):
         subprocess.run(['zig-cache/render.exe',sys.argv[-1]], check=True, timeout=15)
     else:
         subprocess.run(['zig-cache/render.exe'], check=True, timeout=15)
