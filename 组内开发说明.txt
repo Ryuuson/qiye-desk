@@ -10,14 +10,18 @@ Git 克隆后先阅读 CONTRIBUTING.md。Git 版不附 EXE 和编译产物，下
   python firmware/.debug-tools/motion_capture.py replay
   python firmware/pc_companion.py preview
 
-体感组员
+A 组员 · 奶蛙场景与资源（#1、#2）
+  先打开 firmware/assets/pet/naifrog/动态预览.html，逐一切换六个动作。参考 firmware/角色页面与TF资源说明.md。
+  Python 安装 Pillow 后，复用 firmware/.debug-tools/import_pet_atlas.py，候选文件放在 team/pet/。不改原始图集、正式卡资源和固件。
+
+B 组员 · 体感数据复现与参数对比（#3、#4）
   原始记录在 firmware/.debug-tools/motion.csv，无表头。每行依次为毫秒、加速度有效、陀螺仪有效、ax ay az（g）、gx gy gz（度/秒）。
   提示阶段为 0–6 秒静置、6–12 秒打字、12–19 秒轻转、19–26 秒左右晃动。stats 统计时取各段中间区间。
   现有样本共 1306 行，两项都有效的 1299 行。以 MotionGesture.h 为准，默认 0.45 g、30 度/秒，原始记录在 22.201 秒触发一次。
   使用 replay 参数回放。无参数运行会尝试连接项目板采样，采样前把原始 CSV 留存，避免覆盖。新数据另命名，记录动作次数和时间段。
-  实验建议比较单次越阈值、提高阈值、连续换向三种方案。参数调整和评估用不同记录。没有新增实测时只报告本轮回放结果。
+  固定判定逻辑，比较 0.40、0.45、0.50 g 三个阈值。交到 team/motion/，结论仅限本轮回放。额外实测和改默认参数留给整合人。
 
-行为组员
+整合人 · 行为联动与独立复核（#5）
   不需要 Codex 账号。用以下两行模拟等待并打印串口帧。将 waiting 换成 running、done、failed 可模拟其他状态，最后用 idle 清掉这条演示记录。
   python firmware/pc_companion.py status waiting --source TeamDemo
   python firmware/pc_companion.py preview

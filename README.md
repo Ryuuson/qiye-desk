@@ -4,9 +4,9 @@
 
 | 方向 | 先复用 | 交回内容 |
 | --- | --- | --- |
-| A · 体感实验 | [动作判定](firmware/QiyeHome/MotionGesture.h)、[实验数据](firmware/.debug-tools/motion.csv) | 不同方案的误触、漏识别和延迟对照，附复现命令 |
-| B · 行为决策 | [工作台状态](firmware/QiyeHome/Workbench.h)、[奶蛙播放器](firmware/QiyeHome/PetPlayer.h) | 独立的行为判断模块及重复等待、专注、提醒恢复、断线用例 |
-| 整合 | [主界面](firmware/QiyeHome/ExperimentUI.h)、[构建脚本](firmware/build.ps1) | 合并改动、编译和实机演示 |
+| A · 角色与交互 | [奶蛙播放器](firmware/QiyeHome/PetPlayer.h)、[现有素材](firmware/assets/pet/naifrog/) | [#1 六个场景](https://github.com/Ryuuson/qiye-desk/issues/1) → [#2 两组动画候选](https://github.com/Ryuuson/qiye-desk/issues/2) |
+| B · 体感实验 | [动作判定](firmware/QiyeHome/MotionGesture.h)、[实验数据](firmware/.debug-tools/motion.csv) | [#3 复现波形](https://github.com/Ryuuson/qiye-desk/issues/3) → [#4 三组参数对照](https://github.com/Ryuuson/qiye-desk/issues/4) |
+| 整合人 | [主界面](firmware/QiyeHome/ExperimentUI.h)、[构建脚本](firmware/build.ps1) | [#5 进度总表和独立复核](https://github.com/Ryuuson/qiye-desk/issues/5) · 核心算法、行为逻辑、合并、烧录与实机验收 |
 
 开工先查看 Issues 并认领任务，再从最新 main 建个人分支。改动用 Pull Request 合并，说明改了什么、怎么验证、关联哪个任务。具体操作见[协作流程](CONTRIBUTING.md)。
 
