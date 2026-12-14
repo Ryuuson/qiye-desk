@@ -26,9 +26,9 @@ def button(parent, text, action, primary=False):
                      activebackground=ORANGE, activeforeground=INK, padx=12, pady=8)
 
 
-def query(text, model, after):
+def query(session, text, model, after):
     with closing(agent.pc.database()) as db:
-        return agent.answer(text, db, model, after)
+        return session.ask(text, db, model, after)
 
 
 class Window:
@@ -36,6 +36,7 @@ class Window:
         self.root = root
         self.db = agent.pc.database()
         self.pool = ThreadPoolExecutor(max_workers=1)
+        self.session = agent.Session()
         self.monitor = None
         self.last_stop = 0
         self.busy = False
@@ -82,9 +83,6 @@ class Window:
             label(row, "本地匹配", 13, MUTED).pack(side="right")
         self.question = label(right, "今天想了解什么？", 15, "#A6410C")
         self.question.pack(fill="x", pady=(18, 6))
-        self.answer = label(right, "连接设备后试试「今日简报」。\n电脑占用和工作台状态可直接查询。", 15,
-                            wraplength=380)
-        self.answer.pack(fill="x")
         editor = tk.Frame(right, bg="#F2F1EF")
         editor.pack(side="bottom", fill="x", pady=(14, 0))
         self.send = button(editor, "查询", self.ask, True)
@@ -99,7 +97,18 @@ class Window:
             shortcuts.grid_columnconfigure(i % 3, weight=1, uniform="query")
             button(shortcuts, title, lambda value=title: self.ask(value)).grid(
                 row=i // 3, column=i % 3, sticky="ew", padx=3, pady=3)
+        self.answer = tk.Text(right, wrap="char", width=34, height=6, relief="flat", bd=0,
+                              fg=INK, bg=WHITE, font=(FAMILY, -15), spacing2=3, spacing3=6)
+        self.answer.pack(fill="both", expand=True, pady=(2, 10))
+        self.show("连接后可以问「今天专注了多久，还有几件待办」，接着问「昨天呢」。\n电脑占用和工作台状态可直接查询。")
         self.refresh()
+
+    def show(self, message):
+        self.answer.config(state="normal")
+        self.answer.delete("1.0", "end")
+        self.answer.insert("1.0", message)
+        self.answer.yview_moveto(0)
+        self.answer.config(state="disabled")
 
     def chart(self, data):
         key = (data.get("day"), data.get("week"))
@@ -129,7 +138,7 @@ class Window:
         if self.monitor and self.monitor.poll() is not None:
             self.monitor = None
             self.last_stop = time.time()
-            self.answer.config(text="助手未能保持连接。请检查 USB 数据线，并关闭占用串口的程序。")
+            self.show("助手未能保持连接。请检查 USB 数据线，并关闭占用串口的程序。")
         data = agent.latest_summary(self.db, self.last_stop) or {}
         self.connect.config(text="断开助手" if self.monitor else "已连接" if data else "连接设备",
                             state="disabled" if data and not self.monitor else "normal")
@@ -159,9 +168,9 @@ class Window:
         self.busy = True
         self.entry.delete(0, "end")
         self.question.config(text=text if len(text) <= 23 else text[:22] + "…")
-        self.answer.config(text="正在查询…")
+        self.show("正在查询…")
         self.send.config(state="disabled")
-        result = self.pool.submit(query, text, self.model.get(), self.last_stop)
+        result = self.pool.submit(query, self.session, text, self.model.get(), self.last_stop)
 
         def done():
             if not result.done():
@@ -169,7 +178,7 @@ class Window:
                 return
             self.busy = False
             self.send.config(state="normal")
-            self.answer.config(text=result.result() if not result.exception() else "查询暂时不可用，请检查电脑助手。")
+            self.show(result.result() if not result.exception() else "查询暂时不可用，请检查电脑助手。")
         done()
 
     def close(self):

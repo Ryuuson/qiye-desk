@@ -49,9 +49,11 @@ def get_focus_week(data):
     start = date(1970, 1, 1) + timedelta(days=data["day"] - 6)
     best = start + timedelta(days=week.index(max(week)))
     days = sum(value > 0 for value in week)
+    delta = week[-1] - week[-2]
+    comparison = f"{'多' if delta > 0 else '少'} {duration(abs(delta))}" if delta else "一样长"
     return (f"近七天有 {days} 天专注，合计 {duration(sum(week))}。"
             f"{best.month} 月 {best.day} 日最长，{duration(max(week))}。"
-            f"昨天 {duration(week[-2])}，今天已记录 {duration(week[-1])}。")
+            f"昨天 {duration(week[-2])}，今天已记录 {duration(week[-1])}，与昨天相比{comparison}。")
 
 
 def briefing(data, db):
@@ -128,12 +130,12 @@ def local_choice(question):
                  if any(word in question.lower() for word in words)), None)
 
 
-def model_choice(question):
+def model_choices(question):
     base = os.environ["QIYE_LLM_BASE_URL"].rstrip("/")
     payload = {
         "model": os.environ["QIYE_LLM_MODEL"],
         "messages": [
-            {"role": "system", "content": "选择一个能回答当前问题的只读工具。不支持的请求不要调用工具。天气仅支持杭州当前状况。"},
+            {"role": "system", "content": "按提问顺序为每项问题选择只读工具。相同工具只选一次。不能执行操作。不支持的请求不要调用工具。天气仅支持杭州当前状况。"},
             {"role": "user", "content": question},
         ],
         "tools": [{"type": "function", "function": {
@@ -144,10 +146,8 @@ def model_choice(question):
                       {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["QIYE_LLM_API_KEY"]})
     with urlopen(request, timeout=10) as response:
         calls = json.load(response)["choices"][0]["message"].get("tool_calls")
-    if calls:
-        name = calls[0]["function"]["name"]
-        if name in TOOLS:
-            return name
+    names = [call["function"]["name"] for call in calls or []]
+    return [name for name in names if name in TOOLS]
 
 
 def latest_summary(db, after=0):
@@ -156,17 +156,8 @@ def latest_summary(db, after=0):
         return json.loads(row[1])
 
 
-def answer(question, db, use_model=False, after=0):
-    if use_model:
-        try:
-            name = model_choice(question)
-        except (OSError, KeyError, ValueError, IndexError, TypeError):
-            print("模型服务不可用，已改用本地匹配。", file=sys.stderr)
-            name = local_choice(question)
-    else:
-        name = local_choice(question)
+def read_tool(name, question, db, data):
     if name in DEVICE_TOOLS or name == "get_briefing":
-        data = latest_summary(db, after)
         if data is None:
             return "未收到近期设备数据。请连接屏幕并启动电脑助手。"
         return briefing(data, db) if name == "get_briefing" else DEVICE_TOOLS[name](data)
@@ -185,7 +176,41 @@ def answer(question, db, use_model=False, after=0):
             return get_weather()
         except (OSError, ValueError, KeyError, TypeError):
             return "暂时查不到杭州当前天气。"
-    return "可以问我今日简报、近七天专注、奶蛙心情、专注时间、待办数量、电脑占用、工作台任务或杭州当前天气。"
+
+
+class Session:
+    """Remember topic names between questions, never the transcript or results."""
+    def __init__(self):
+        self.topics = ()
+
+    def ask(self, question, db, use_model=False, after=0):
+        short = question.strip(" ？?。呢呀啊")
+        if short in ("昨天", "那昨天", "和昨天比", "比昨天多吗", "上一天") and any(
+                key in self.topics for key in ("get_briefing", "get_focus_stats", "get_focus_week")):
+            question = "昨天专注了多久"
+        parts = re.split(r"[，、。？！,?!\n]|以及|再查|顺便|还有|和", question)
+        matches = {}
+        for part in parts:
+            name = local_choice(part)
+            if name:
+                matches.setdefault(name, part)
+        names = list(matches)
+        if use_model:
+            try:
+                names = model_choices(question)
+            except (OSError, KeyError, ValueError, IndexError, TypeError):
+                print("模型服务不可用，已改用本地匹配。", file=sys.stderr)
+        self.topics = tuple(dict.fromkeys(names))
+        if not self.topics:
+            return "可以问我今日简报、近七天专注、奶蛙心情、专注时间、待办数量、电脑占用、工作台任务或杭州当前天气。"
+        needs_device = any(key in DEVICE_TOOLS or key == "get_briefing" for key in self.topics)
+        data = latest_summary(db, after) if needs_device else None
+        results = [read_tool(key, matches.get(key, question), db, data) for key in self.topics]
+        return "\n".join(dict.fromkeys(results))
+
+
+def answer(question, db, use_model=False, after=0):
+    return Session().ask(question, db, use_model, after)
 
 
 def main():
@@ -199,8 +224,9 @@ def main():
         return
     print("栖页问答    输入问题，按回车查询。直接回车退出。")
     print("今日简报  近七天专注  奶蛙心情怎么样？  还有几件待办？  电脑忙吗？")
+    session = Session()
     while question := input("› ").strip():
-        print(answer(question, db, args.model))
+        print(session.ask(question, db, args.model))
 
 
 if __name__ == "__main__":
