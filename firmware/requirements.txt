@@ -1,0 +1,3 @@
+-r ../modules/contracts/requirements.txt
+psutil==7.2.2
+pyserial==3.5
