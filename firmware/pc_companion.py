@@ -1,4 +1,4 @@
-"""Qiye desktop companion. USB output only. No prompts or tool arguments stored."""
+"""Qiye desktop companion. USB status exchange, no prompts or task text stored."""
 import argparse
 import hashlib
 import json
@@ -25,7 +25,18 @@ def database():
     db = sqlite3.connect(folder / "workbench.db", isolation_level=None)
     db.execute("""CREATE TABLE IF NOT EXISTS jobs(
         id TEXT PRIMARY KEY, source TEXT, state INTEGER, started REAL, changed REAL)""")
+    db.execute("CREATE TABLE IF NOT EXISTS device (id INTEGER PRIMARY KEY, received REAL, summary TEXT)")
     return db
+
+
+def receive_summary(db, line):
+    if not line.startswith(b"@QM1|"):
+        return
+    fields = ("day", "days", "streak", "energy", "sessions", "total", "today", "pending", "timer", "remaining")
+    values = line.strip().split(b"|")[1:]
+    if len(values) == len(fields) and all(value.isdigit() for value in values):
+        data = dict(zip(fields, map(int, values)))
+        db.execute("INSERT OR REPLACE INTO device VALUES (1,?,?)", (time.time(), json.dumps(data)))
 
 
 def report(db, key, source, state, restart=False):
@@ -122,7 +133,7 @@ def monitor(db, port, weather=True, context_stdin=False):
         if len(ports) != 1:
             raise SystemExit("请确认 USB 数据线，或运行 python pc_companion.py monitor --port COM数字")
         port = ports[0]
-    link = serial.Serial(baudrate=115200, write_timeout=1)
+    link = serial.Serial(baudrate=115200, timeout=0.05, write_timeout=1)
     if port:
         link.port = port
         link.dtr = link.rts = False
@@ -135,6 +146,7 @@ def monitor(db, port, weather=True, context_stdin=False):
     pool = ThreadPoolExecutor(max_workers=1)
     request = None
     next_update = 0
+    next_clock = 0
     try:
         while True:
             if port and weather and request is None and time.monotonic() >= next_update:
@@ -154,7 +166,12 @@ def monitor(db, port, weather=True, context_stdin=False):
                 print(frame, end="")
                 return
             policy = context.frame() if context else b""
-            link.write(policy + frame.encode("ascii"))
+            if now >= next_clock:
+                link.write(f"@QT|{int(time.time())}\n".encode("ascii"))
+                next_clock = now + 30
+            link.write(policy + frame.encode("ascii") + b"@QM\n")
+            while link.in_waiting:
+                receive_summary(db, link.readline())
             if request and request.done():
                 try:
                     conditions = request.result()

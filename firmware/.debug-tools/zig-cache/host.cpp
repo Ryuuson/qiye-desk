@@ -9,6 +9,7 @@ namespace desk_motion {
 }
 static unsigned esp_random(){return 1;}
 #include "ExperimentState.h"
+#include "Companion.h"
 #include "TaskBook.h"
 #include "GapPlan.h"
 #include "DesktopArt.h"
@@ -119,12 +120,18 @@ int main(int argc, char** argv) {
     }
     if(diaryDemo) {
         storageReady=true;
-        const auto today=localDay(demoNow(nullptr));
-        assert(petWeek.greet(today-7,7) && !petWeek.visits(today));
-        petWeek.greet(today-6,8); petWeek.greet(today-6,13);
-        petWeek.greet(today-5,21);petWeek.greet(today-3,10);
-        petWeek.greet(today-2,12);petWeek.greet(today-2,18);
-        petWeek.greet(today-1,9);petWeek.greet(today-1,17);
+        const auto now=demoNow(nullptr);
+        const auto today=localDay(now);
+        const char *path="zig-cache/diary-test.csv";
+        FILE *empty=fopen(path,"w");assert(empty);fclose(empty);
+        memory.begin(path,petWeek);
+        for(int ago: {10,8,7,6,5,3,2,1}) {
+            memory.remember(now-ago*86400,0);
+            memory.remember(now-ago*86400+1800,1500);
+        }
+        memory=qiye::Companion{};
+        memory.begin(path,petWeek);
+        assert(memory.days==8 && memory.streak==3 && memory.energy(now)==0);
         capture(Home,"diary-home");
         tap(173,201,650);
         assert(page==PetDiary && !petWeek.visits(today));
@@ -132,14 +139,26 @@ int main(int argc, char** argv) {
         assert(page==Home);
         tap(173,201);
         assert(page==Home && petWeek.visits(today)==4 && !petWeek.visits(today-7));
-        assert(!strcmp(lv_label_get_text(clockCaption),"下午好呀!"));
-        assert(!petWeek.greet(today,17) && petWeek.greet(today-1,18));
+        assert(!strcmp(lv_label_get_text(clockCaption),"连续见面 4 天啦!"));
+        assert(!petWeek.greet(today,17) && memory.energy(now)==30);
+        qiye::FocusTimer session;
+        session.demo=true;recordFocus(session);
+        session.demo=false;recordFocus(session);
         tap(173,201);
-        assert(strcmp(lv_label_get_text(clockCaption),"下午好呀!"));
+        assert(!strcmp(lv_label_get_text(clockCaption),"辛苦啦，歇一会"));
+        memory=qiye::Companion{};
+        petWeek=qiye::PetWeek{};
+        memory.begin(path,petWeek);
+        assert(memory.sessions==9 && memory.days==9 && memory.focusSeconds==13500);
+        assert(memory.energy(now)==65 && memory.energy(now+10800)==32);
         tap(173,201,650);
         assert(page==PetDiary && petWeek.visits(today)==4);
         frame("pet-diary");
-        puts("PASS diary: short and long touch, greeting, period dedup and day rollover");
+        tap(382,290);assert(page==PetProfile);
+        frame("pet-profile");
+        char frameText[128];formatSummary(frameText);
+        puts(frameText);
+        puts("PASS diary: short/long touch, TF replay, streak, mood, focus and profile");
         return 0;
     }
     if(aiDemo) {

@@ -64,6 +64,8 @@ static Weather weather{0,0,-1,0};
 enum CaptureRequest { None, Prompt, Baseline, Guided };
 static CaptureRequest requestMotion;
 static unsigned motionSetting;
+static bool summaryRequested;
+static uint32_t hostEpoch;
 static bool online(uint32_t now) {
     return current.source[0] && now - received < 6500;
 }
@@ -85,6 +87,10 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     used = 0;
     if (size == sizeof(line)) return false;
     line[size] = 0;
+    if (!strcmp(line,"@QM")) {
+        summaryRequested = true;
+        return false;
+    }
     if (!strcmp(line,"@QF|0") || !strcmp(line,"@QF|1")) {
         setQuiet(line[4]=='1', now);
         return false;
@@ -99,6 +105,11 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     }
     Snapshot s{};
     int end = 0;
+    unsigned epoch;
+    if (sscanf(line,"@QT|%10u%n",&epoch,&end)==1 && end==(int)size) {
+        hostEpoch = epoch;
+        return false;
+    }
     int temp,humidity,code;
     if (sscanf(line,"@HZ|%3d|%3d|%2d%n",&temp,&humidity,&code,&end)==3 &&
         end==(int)size && temp>=-60 && temp<=60 && humidity>=0 && humidity<=100 && code>=0) {

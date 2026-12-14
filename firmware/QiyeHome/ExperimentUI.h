@@ -5,6 +5,7 @@
 #include <lvgl.h>
 #include <time.h>
 #include "ExperimentState.h"
+#include "Companion.h"
 #include "TaskBook.h"
 #include "GapPlan.h"
 #include "TaskManager.h"
@@ -24,12 +25,13 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
 static qiye::FocusWeek focusWeek;
 static qiye::PetWeek petWeek;
+static qiye::Companion memory;
 static Preferences preferences;
 static bool storageReady = false;
 static bool storageOK = true;
@@ -325,14 +327,26 @@ static void updateTimer() {
     updateLabel(lv_obj_get_child(mainAction, 0), action);
 }
 // The device clock uses CST-8 (UTC+8). Group sessions by their end date.
-static uint32_t localDay(time_t epoch) { return (epoch + 8 * 3600) / 86400; }
+static uint32_t localDay(time_t epoch) { return qiye::Companion::date(epoch); }
 static void recordFocus(const qiye::FocusTimer &session) {
     saved.record(session);
     persist();
     const time_t now = time(nullptr);
     if (session.demo || !board_clock::validEpoch(now)) return;
     focusWeek.add(localDay(now), session);
+    memory.remember(now, session.duration / 1000);
     if (storageOK) storageOK = preferences.putBytes("focusWeek", &focusWeek, sizeof(focusWeek)) == sizeof(focusWeek);
+}
+// The desktop helper receives counters only, never task text or diary entries.
+static void formatSummary(char (&frame)[128]) {
+    const time_t now = time(nullptr);
+    const unsigned day = board_clock::validEpoch(now) ? localDay(now) : 0;
+    unsigned pending = 0;
+    for (unsigned i=0; i<tasks.count; ++i) pending += !tasks.items[i].done;
+    snprintf(frame,sizeof(frame),"@QM1|%u|%u|%u|%u|%u|%u|%u|%u|%u|%u",
+        day,unsigned(memory.days),memory.consecutive(now),memory.energy(now),
+        unsigned(memory.sessions),unsigned(memory.focusSeconds),unsigned(focusWeek.secondsOn(day)),
+        pending,unsigned(timer.state),timer.active() ? unsigned((timer.remaining+999)/1000) : 0);
 }
 static void advance() {
     if (timer.tick(millis())) {
@@ -697,6 +711,7 @@ static void petReply(const char *message, pet_player::Pose pose, uint32_t now) {
 static void patPet(lv_event_t *) {
     if (motionPrompt || desk_motion::recording || reminderOverlay) return;
     const char *lines[]={"摸摸头，收到啦!","一起加油吧!","长按看看日记"};
+    char reply[64];
     const char *message = lines[esp_random()%3];
     const time_t now = time(nullptr);
     tm local{};
@@ -704,9 +719,19 @@ static void patPet(lv_event_t *) {
         const auto day = localDay(now);
         const bool first = petWeek.visits(day)==0;
         if (petWeek.greet(day,local.tm_hour)) {
-            storageOK = storageReady && preferences.putBytes("petWeek",&petWeek,sizeof(petWeek))==sizeof(petWeek);
+            memory.remember(now,0);
             const char *hello[]={"夜深啦，早点睡","早上好呀!","下午好呀!","晚上好呀!"};
             message = first ? hello[local.tm_hour/6] : "又见面啦!";
+            if (first && memory.streak > 1) {
+                snprintf(reply,sizeof(reply),"连续见面 %u 天啦!",unsigned(memory.streak));
+                message = reply;
+            }
+        } else if (timer.active()) {
+            message = "我陪你一起专注";
+        } else if (memory.lastFocus && now >= memory.lastFocus && now-memory.lastFocus < 600) {
+            message = "辛苦啦，歇一会";
+        } else if (memory.days>=7 && (esp_random()&1)) {
+            message = "老朋友，来啦!";
         }
     }
     petReply(sleeping ? "醒啦，我在呢!" : message,pet_player::Speaking,millis());
@@ -750,9 +775,33 @@ static void petDiaryPage() {
     auto summary=text(body,"",138,15,202);
     lv_label_set_text_fmt(summary,"近七天见面 %u 天",days);
     colorText(summary,muted);
-    auto hint=text(body,"点一下奶蛙，点亮当前时段",0,279,480);
-    lv_obj_set_style_text_align(hint,LV_TEXT_ALIGN_CENTER,0);
+    auto hint=text(body,"摸摸头，点亮当前时段",22,279,262);
     colorText(hint,muted);
+    button("成长记录",300,269,164,44,navigate,PetProfile,true);
+}
+static void petProfilePage() {
+    const time_t now=time(nullptr);
+    text(body,"成长记录",16,15,152);
+    styleButton(button("相伴日记",348,6,116,44,navigate,PetDiary),ButtonTone::Ghost);
+    auto top=panel(body,16,56,448,124,hero,16);
+    pagePet=lv_image_create(top);
+    lv_obj_set_pos(pagePet,14,10);
+    const unsigned energy=memory.energy(now);
+    pet_player::attach(pagePet,energy>=60 ? pet_player::Speaking : energy>=25 ? pet_player::Listening : pet_player::Idle);
+    auto mood=text(top,"",132,18,300);
+    lv_label_set_text_fmt(mood,"%s   /   心情%s",memory.bond(),memory.mood(now));
+    colorText(mood,HeroInk);
+    auto status=text(top,"",132,58,310);
+    if (!memory.days) updateLabel(status,"回到桌面，摸摸我的头吧!");
+    else lv_label_set_text_fmt(status,"见面 %u 天    连续 %u 天",unsigned(memory.days),memory.consecutive(now));
+    colorText(status,HeroMuted);
+    panel(top,132,94,284,6,0x505050,3);
+    if (energy) panel(top,132,94,284*energy/100,6,IndustrialOrange,3);
+    auto focus=panel(body,16,190,448,68,paper,16);
+    auto total=text(focus,"",16,22,418);
+    lv_label_set_text_fmt(total,"陪你专注 %u 次    共 %u 分钟",unsigned(memory.sessions),unsigned(memory.focusSeconds/60));
+    colorText(text(body,memory.journal ? "TF 卡记忆" : "本次开机记忆",22,279,230),muted);
+    button("返回桌面",300,269,164,44,navigate,Home,true);
 }
 static void refreshHome(uint32_t now, uint32_t inactive) {
     if (nextEpoch) {
@@ -789,9 +838,10 @@ static void refreshHome(uint32_t now, uint32_t inactive) {
         return;
     }
     if (!sleeping && !timer.active() && !workbench::quietNow(now) && now-homeSince>=nextTrick) {
-        const bool wave=esp_random()&1;
+        const auto mood=memory.energy(time(nullptr));
+        const bool wave=mood>=60 || (esp_random()&1);
         const auto since=homeSince;
-        petReply(wave?"嗨，我在这儿!":"想到了什么?",wave?pet_player::Speaking:pet_player::Thinking,now);
+        petReply(mood>=60?"今天好开心呀!":wave?"嗨，我在这儿!":"想到了什么?",wave?pet_player::Speaking:pet_player::Thinking,now);
         homeSince=since;
         nextTrick+=now-homeSince;
         return;
@@ -1745,7 +1795,7 @@ static void render() {
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
-                            page == PcEvents || page == PetDiary;
+                            page == PcEvents || page == PetDiary || page == PetProfile;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1770,6 +1820,7 @@ static void render() {
         case Workbench: workbenchPage(); break;
         case PcEvents: pcEventsPage(); break;
         case PetDiary: petDiaryPage(); break;
+        case PetProfile: petProfilePage(); break;
         case Fortune: fortunePage(); break;
         case Toolbox: toolboxPage(); break;
         case ToolPlay: toolPlayPage(); break;
@@ -2202,6 +2253,18 @@ static void captureMotion(uint32_t now) {
 }
 inline void poll() {
     server.handleClient();
+    if (workbench::hostEpoch) {
+        const time_t supplied = workbench::hostEpoch;
+        workbench::hostEpoch = 0;
+        if (!board_clock::validEpoch(time(nullptr)) && board_clock::setUnixTime(supplied) && !pageHasDraft())
+            render();
+    }
+    if (workbench::summaryRequested) {
+        workbench::summaryRequested = false;
+        char frame[128];
+        formatSummary(frame);
+        Serial.println(frame);
+    }
     captureMotion(millis());
     const uint32_t now=millis();
     if ((page == Home || page == Fortune || page == ToolPlay) && (!reminderOverlay || desk_motion::recording) && desk_motion::shook(now)
@@ -2242,6 +2305,10 @@ inline void begin(const char *build, uint32_t width, uint32_t height,
     }
     desk_motion::checkpoint("after_display");
     pet_player::begin();
+    if (pet_player::mounted) {
+        if (!SD_MMC.exists("/qiye")) SD_MMC.mkdir("/qiye");
+        memory.begin("/sdcard/qiye/companion.csv",petWeek);
+    }
     if (!desk_motion::checkpoint("after_sd")) {
         desk_motion::restartWire();
         desk_motion::checkpoint("retry");
