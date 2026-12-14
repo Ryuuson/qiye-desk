@@ -10,7 +10,7 @@ a = args.role == "A"
 folder = root.parent / ("resource_center" if a else "context_engine")
 public = (["resource.schema.json", "examples/manifest.json"] if a else
           ["context.schema.json", "examples/input.jsonl", "examples/context.jsonl"])
-sources = [folder / name for name in ("AI_PROMPT.md", "AGENTS.md", "TASKS.md", "INTERFACE.md", "ACCEPTANCE.md")]
+sources = [folder / name for name in ("TASKS.md", "INTERFACE.md", "AGENTS.md", "ACCEPTANCE.md", "AI_PROMPT.md")]
 sources.extend(root / name for name in public)
 out = folder / "out"
 out.mkdir(exist_ok=True)

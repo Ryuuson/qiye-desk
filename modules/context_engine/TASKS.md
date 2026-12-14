@@ -1,14 +1,14 @@
-# B · 从电脑环境到可消费的状态流
+# B · 电脑环境采集与状态分析
 
 ## 第一轮 · 12 月 16 日 · #3
 
 使用分支 `team/b-context`。先做回放，再接真实 Windows 信号。平台无关的逻辑要能独立执行。
 
-- [ ] 在 `context_engine.py` 提供命令行和 `ContextEngine.update(sample)`，先接通合成输入和 JSONL 输出。接口中的四行样例只作对照，不得写死输出。
+- [ ] 在 `context_engine.py` 提供命令行和 `ContextEngine.update(sample)`，先接通合成输入和 JSONL 输出。按输入实时计算状态，用四行样例对照输出。
 - [ ] B04 在 `classifier.py` 和 `config.json` 里维护可扩展的应用别名、分类和规则权重。覆盖编程、学习、办公、娱乐、会议、游戏、空闲和未知。通用浏览器不能仅凭启动就判为学习或娱乐。
 - [ ] B05 在 `activity_tracker.py` 实现空闲优先、恢复、连续使用计时和首次状态变化。给出置信分值的可解释依据。
 - [ ] B01 至 B03 在 `collector.py` 实现前台进程名、系统空闲时长与全屏判断。按当前显示器边界判断全屏，覆盖多屏和普通最大化窗口。权限不足时可继续采样。
-- [ ] 交 `start.bat`、`requirements.txt`、`README.md` 和可运行的草稿 PR。默认脚本启动模拟模式，真实模式需主动选择。提供回放输出及本人在 Windows 切换应用的观察。
+- [ ] 交 `start.bat`、`requirements.txt`、`README.md` 和可运行的草稿 PR。默认脚本启动模拟模式，真实模式需主动选择。附回放输出和 Windows 应用切换的实测结果。
 
 ## 第二轮 · 12 月 17 日开发，18 日交付 · #4
 

@@ -4,10 +4,10 @@
 
 ## 组员从这里开工
 
-| 负责人 | 今天第一步 | 12/16 第一轮 | 12/18 第二轮 |
+| 负责人 | 开发入口 | 12/16 第一轮 | 12/18 第二轮 |
 | --- | --- | --- | --- |
-| A · 资源管理中心 | [生成 A 的 AI 任务文本](组内开发说明.md#组员-a) | [#1 裁剪、相册、主题、预览和最小资源包](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 导入导出、角色与自定义内容](https://github.com/Ryuuson/qiye-desk/issues/2) |
-| B · 环境感知引擎 | [生成 B 的 AI 任务文本](组内开发说明.md#组员-b) | [#3 前台应用、空闲、全屏和场景分类](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、活动统计和事件去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
+| A · 资源管理中心 | [图片处理与桌面预览](组内开发说明.md#组员-a) | [#1 裁剪、相册、主题、预览和最小资源包](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 导入导出、角色与自定义内容](https://github.com/Ryuuson/qiye-desk/issues/2) |
+| B · 环境感知引擎 | [环境采集与状态回放](组内开发说明.md#组员-b) | [#3 前台应用、空闲、全屏和场景分类](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、活动统计和事件去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
 
 先读[分步执行单](组内开发说明.md)，按 [A 的任务](modules/resource_center/TASKS.md) 或 [B 的任务](modules/context_engine/TASKS.md) 开工。每人一个分支和一个 PR。两人均可离线开发，无需主板和模型密钥。
 

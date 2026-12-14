@@ -17,4 +17,4 @@ python modules/contracts/check.py resource modules/resource_center/out/qiye-reso
 python -m unittest discover -s modules/resource_center/tests
 ```
 
-PR 附启动命令、界面截图、实际输出、一个失败分支以及本人做过的修改。无板时标注电脑预览。
+PR 附启动命令、界面截图、实际输出、一个失败分支以及对应处理方式。无板时标注电脑预览。

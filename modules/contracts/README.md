@@ -9,7 +9,7 @@
 
 ## 工具
 
-命令均从仓库根目录执行，Python 3.10+。`brief.py` 仅需标准库，按固定文件名收集本人的五份说明、一个 Schema 和对应示例。输出到对应模块的 `out/`，不读取项目源代码和本机采集数据。
+命令均从仓库根目录执行，Python 3.10+。`brief.py` 仅需标准库，可按需汇总指定模块的五份说明、一个 Schema 和对应示例。输出到对应模块的 `out/`，不读取项目源代码和本机采集数据。
 
 ```powershell
 python modules/contracts/brief.py A
@@ -24,7 +24,7 @@ python modules/contracts/check.py examples
 
 ## 整合端模型约定
 
-电脑端采用兼容 OpenAI 的 Chat Completions 调用形式。DeepSeek 是首选候选。整合端将服务地址、模型名和密钥分别从 `QIYE_LLM_BASE_URL`、`QIYE_LLM_MODEL`、`QIYE_LLM_API_KEY` 读取。具体模型和地址在接入时确认。此处为后续接入约定，本轮没有新增模型请求。
+电脑端采用统一的 Chat Completions 调用方式。整合端将服务地址、模型名和密钥分别从 `QIYE_LLM_BASE_URL`、`QIYE_LLM_MODEL`、`QIYE_LLM_API_KEY` 读取。具体模型和地址在接入时确认。此处为后续接入约定，本轮没有新增模型请求。
 
 A、B 不安装模型 SDK，不持有密钥。模拟或实测数据先在本机处理。整合人按任务选择必要的摘要和本地工具结果，默认不上传原图、进程信息、原始事件或私人记录。无密钥、离线或请求失败时保留本地交互和规则判断。现有小智语音链路保持独立。
 
