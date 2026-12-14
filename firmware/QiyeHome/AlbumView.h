@@ -3,17 +3,41 @@ static lv_obj_t *albumPhoto, *albumTime, *albumDate, *albumControls[4];
 static lv_image_dsc_t albumFrame={{LV_IMAGE_HEADER_MAGIC,LV_COLOR_FORMAT_RGB565,0,480,320,960,0},
                                   desk_pack::PhotoBytes,nullptr,nullptr};
 static uint8_t *albumPixels;
+static unsigned loadedPhoto=UINT32_MAX;
 static uint32_t slideSince;
 static bool playing, controlsHidden, photoReady;
+
+static bool readPhoto(unsigned index) {
+    if (index==loadedPhoto) return true;
+    if (!albumPixels)
+        albumPixels=(uint8_t*)heap_caps_malloc(desk_pack::PhotoBytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
+    loadedPhoto=UINT32_MAX;
+    if (!albumPixels || !desk_pack::photo(albumPixels,index)) return false;
+    lv_image_cache_drop(&albumFrame);
+    albumFrame.data=albumPixels;
+    loadedPhoto=index;
+    return true;
+}
+static void clockBackground(lv_obj_t *card) {
+    if (desk_pack::info.count && readPhoto(desk_pack::info.cover)) {
+        lv_obj_set_style_clip_corner(card,true,0);
+        auto cover=lv_image_create(card);
+        lv_image_set_src(cover,&albumFrame);
+        lv_obj_center(cover);
+        lv_image_set_scale(cover,152);
+        lv_obj_set_style_image_opa(cover,115,0);
+    } else {
+        ring(card,79,-43,165,0x343434);
+        ring(card,97,-25,129,0x343434);
+    }
+}
 
 static void albumShow(int direction) {
     auto &index=desk_pack::current;
     const auto count=desk_pack::info.count;
     index=(index+count+direction)%count;
-    photoReady=albumPixels && desk_pack::photo(albumPixels);
+    photoReady=readPhoto(index);
     if (photoReady) {
-        lv_image_cache_drop(&albumFrame);
-        albumFrame.data=albumPixels;
         lv_image_set_src(albumPhoto,&albumFrame);
         lv_obj_invalidate(albumPhoto);
     } else {
@@ -56,8 +80,6 @@ static void updateAlbum(uint32_t now) {
     updateLabel(albumDate,buf);
 }
 static void albumPage() {
-    if (!albumPixels)
-        albumPixels=(uint8_t*)heap_caps_malloc(desk_pack::PhotoBytes,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
     albumPhoto=lv_image_create(body);
     lv_obj_add_flag(albumPhoto,LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(albumPhoto,[](lv_event_t *) {

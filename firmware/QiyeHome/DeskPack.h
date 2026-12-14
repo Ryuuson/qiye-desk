@@ -44,8 +44,8 @@ static void load(const char *file="/sdcard/qiye/desk.qyp",uint8_t *data=nullptr,
         info={};
     current=info.cover;
 }
-static bool photo(void *buffer) {
-    return readAt(sizeof(Header)+(info.meals+info.slips)*TextBytes+current*PhotoBytes, buffer, PhotoBytes);
+static bool photo(void *buffer, unsigned index) {
+    return readAt(sizeof(Header)+(info.meals+info.slips)*TextBytes+index*PhotoBytes, buffer, PhotoBytes);
 }
 static bool caption(unsigned index,char (&text)[TextBytes]) {
     return readAt(sizeof(Header)+index*TextBytes,text,sizeof(text)) && text[0] && !text[TextBytes-1];

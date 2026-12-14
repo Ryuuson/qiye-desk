@@ -620,7 +620,6 @@ static void updateWorkbench() {
     const char *status = pcStatus(s.state,s.source);
     if (page == Home) {
         hideWhen(pcShortcut, !online || !s.state);
-        hideWhen(toolShortcut, online && s.state);
         if (online && s.state) updateLabel(lv_obj_get_child(pcShortcut, 0), status);
         return;
     }
@@ -875,6 +874,7 @@ static void secretTap(lv_event_t *) {
     }
     if (++secretTaps == 5) { page = Fortune; render(); }
 }
+#include "AlbumView.h"
 static void homePage() {
     secretTaps = 0;
     homeSince=millis();
@@ -886,14 +886,14 @@ static void homePage() {
     lv_obj_add_flag(title, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(title, 10);
     lv_obj_add_event_cb(title, secretTap, LV_EVENT_CLICKED, nullptr);
-    toolShortcut = button("工具箱", 108, 7, 112, 44, navigate, Toolbox);
+    toolShortcut = button("工具箱", 98, 7, 92, 44, navigate, Toolbox);
     styleButton(toolShortcut, ButtonTone::Ghost);
     colorText(lv_obj_get_child(toolShortcut, 0), signal);
-    pcShortcut = button("", 108, 7, 112, 44, navigate, Workbench);
+    pcShortcut = button("", 194, 7, 110, 44, navigate, Workbench);
     styleButton(pcShortcut, ButtonTone::Ghost);
     colorText(lv_obj_get_child(pcShortcut, 0), signal);
     updateWorkbench();
-    auto calendar = button("", 230, 7, 234, 44, navigate, Calendar);
+    auto calendar = button("", 308, 7, 156, 44, navigate, Calendar);
     styleButton(calendar, ButtonTone::Ghost);
     dateText = lv_obj_get_child(calendar, 0);
     lv_obj_set_style_text_align(dateText, LV_TEXT_ALIGN_RIGHT, 0);
@@ -901,13 +901,19 @@ static void homePage() {
     clockShortcut = button("点此校时", 344, 7, 116, 44, openClockSettings);
 
     auto clockCard = panel(body, 16, 58, 204, 188, hero, 16);
-    ring(clockCard, 79, -43, 165, 0x343434);
-    ring(clockCard, 97, -25, 129, 0x343434);
+    clockBackground(clockCard);
     clockCaption = text(clockCard, "北京时间", 14, 16, 180);
     colorText(clockCaption, HeroMuted);
     lv_obj_add_flag(clockCaption, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_set_ext_click_area(clockCaption, 12);
-    lv_obj_add_event_cb(clockCaption, beginCapture, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(clockCaption, [](lv_event_t *e) {
+        if (motionPrompt) beginCapture(e);
+        else if (workbench::cueActive && !desk_motion::recording) {
+            workbench::cueActive=false;
+            page=PcEvents;
+            render();
+        }
+    }, LV_EVENT_CLICKED, nullptr);
     timeText = text(clockCard, "--:--", 14, 50, 177, &qiye_digits);
     if (desk_pack::info.count) {
         lv_obj_add_flag(timeText,LV_OBJ_FLAG_CLICKABLE);
@@ -987,7 +993,6 @@ static void petAt(int x, int y, pet_player::Pose pose) {
     pet_player::attach(pagePet,pose);
 }
 #include "FortuneView.h"
-#include "AlbumView.h"
 #include "ToolboxView.h"
 static void motionFeedback(uint32_t now) {
     if (page == ToolPlay) {
@@ -1807,6 +1812,15 @@ static void render() {
         bg=desk_pack::info.background;
         ink=desk_pack::info.foreground;
         signal=desk_pack::info.accent;
+        auto blend=[](uint8_t weight) {
+            return lv_color_to_u32(lv_color_mix(lv_color_hex(ink),lv_color_hex(bg),weight));
+        };
+        muted=blend(184);
+        surface=blend(35);
+        line=blend(54);
+        paper=lv_color_brightness(lv_color_hex(bg))<135 ? blend(16) : 0xffffff;
+        accent=ink;
+        onAccent=bg;
     }
     timeText = timerText = timerHint = mainAction = progress = nullptr;
     dateText = brightnessText = clockShortcut = homeFocusTime = nullptr;
@@ -2077,6 +2091,7 @@ static void tick(lv_timer_t *) {
     updateReminderSound();
     if (desk_pack::changed && !reminderOverlay) {
         desk_pack::changed=false;
+        loadedPhoto=UINT32_MAX;
         if (page==Home || page==Toolbox || page==Album) {
             if (page==Album && !desk_pack::info.count) page=Home;
             render();

@@ -170,6 +170,12 @@ int main(int argc, char** argv) {
     if(argc==2 && !strcmp(argv[1],"album")) {
         desk_pack::load("zig-cache/album-test.qyp");
         assert(desk_pack::info.count==2 && desk_pack::current==1);
+        for (char c:std::string("@QY1|21|34|45|0|0|2|120|Codex\n")) workbench::feed(c,millis());
+        capture(Home,"album-home");
+        assert(loadedPhoto==1 && !lv_obj_has_flag(toolShortcut,LV_OBJ_FLAG_HIDDEN));
+        refreshHome(millis(),0);
+        tap(81,84);
+        assert(page==PcEvents && !workbench::unread);
         capture(Home,"album-home");
         tap(100,130);
         assert(page==Album && lv_image_get_src(albumPhoto));
