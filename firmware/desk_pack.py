@@ -5,6 +5,7 @@ import json
 from pathlib import Path
 import struct
 import sys
+import tempfile
 import zlib
 from zipfile import ZipFile
 
@@ -81,6 +82,21 @@ def report(link, revert=False):
         print("设备使用内置桌面与工具箱。")
 
 
+def export_pet(bundle, folder):
+    # The shared resource checker has already verified all the archive names.
+    with ZipFile(bundle) as archive:
+        if not json.loads(archive.read("manifest.json"))["pet"]:
+            raise SystemExit("该资源包没有角色，已保留原角色。")
+        if folder.exists():
+            raise SystemExit(f"{folder} 已存在，导出时请用 --output 指定新目录下的 desk.qyp。")
+        folder.mkdir()
+        for name in archive.namelist():
+            if name.startswith("qiye/pet/") and not name.endswith("/"):
+                dest = folder / name.removeprefix("qiye/pet/")
+                dest.parent.mkdir(exist_ok=True)
+                dest.write_bytes(archive.read(name))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("bundle", nargs="?", type=Path)
@@ -88,6 +104,7 @@ def main():
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--preview", action="store_true", help="通过 USB 在内存中预览小资源包，重启恢复")
     action.add_argument("--write", action="store_true", help="通过 USB 将桌面包安装到项目板 TF 卡并备份原包")
+    action.add_argument("--write-pet", action="store_true", help="仅安装 ZIP 中的角色，备份设备上的原角色")
     action.add_argument("--revert", action="store_true", help="退出临时预览，重新读取卡上资源")
     action.add_argument("--status", action="store_true", help="查看设备已加载的桌面资源")
     parser.add_argument("--pet", action="store_true", help="同时导出角色到目标文件旁的 pet 目录")
@@ -99,20 +116,24 @@ def main():
         return
     if not args.bundle:
         parser.error("请选择资源中心导出的 ZIP 文件")
+    if args.write_pet:
+        from upload_pet import package, project_board, status, upload
+        resource(args.bundle)
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp) / "pet"
+            export_pet(args.bundle, folder)
+            counts, files = package(folder)
+            with project_board() as link:
+                status(link)
+                upload(link, counts, files)
+        return
     if args.bundle.resolve() == args.output.resolve():
         parser.error("请使用独立的输出文件")
     build(args.bundle, args.output)
     if args.pet:
-        with ZipFile(args.bundle) as archive:
-            if json.loads(archive.read("manifest.json"))["pet"]:
-                folder = args.output.parent / "pet"
-                folder.mkdir(exist_ok=False)
-                for name in archive.namelist():
-                    if name.startswith("qiye/pet/") and not name.endswith("/"):
-                        dest = folder / name.removeprefix("qiye/pet/")
-                        dest.parent.mkdir(exist_ok=True)
-                        dest.write_bytes(archive.read(name))
-                print(folder)
+        folder = args.output.parent / "pet"
+        export_pet(args.bundle, folder)
+        print(folder)
     if args.preview or args.write:
         from upload_pet import project_board
         with project_board() as link:

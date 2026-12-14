@@ -14,10 +14,10 @@ STATES = ("idle", "task", "focus", "listening", "thinking", "speaking")
 MAC = "b8:1f:3f:d6:33:3c"
 
 
-def package():
+def package(root=PET):
     files, counts = [], []
     for state in STATES:
-        frames = sorted((PET / state).glob("*.rgba"))
+        frames = sorted((root / state).glob("*.rgba"))
         if not 1 <= len(frames) <= 60 or any(
             path.name != f"{i:02d}.rgba" or path.stat().st_size != 39936
             for i, path in enumerate(frames)
@@ -25,7 +25,11 @@ def package():
             raise SystemExit(f"{state} 的帧序号或大小不正确")
         counts.append(len(frames))
         files.extend(frames)
-    files.extend(PET / name for name in ("format.json", "LICENSE.txt", "SOURCE.txt"))
+    for name in ("format.json", "LICENSE.txt", "SOURCE.txt"):
+        path = root / name
+        if not 1 <= path.stat().st_size <= 4096:
+            raise SystemExit(f"{name} 不符合设备 USB 传输的 1 至 4096 字节要求，请使用读卡器复制完整角色。")
+        files.append(path)
     return counts, [(path, path.read_bytes()) for path in files]
 
 
