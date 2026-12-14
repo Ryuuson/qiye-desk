@@ -1,5 +1,6 @@
 #pragma once
 #include "PetPlayer.h"
+#include "DeskPack.h"
 #include <esp_random.h>
 #include <esp_rom_crc.h>
 
@@ -114,11 +115,17 @@ inline void apply() {
     Serial.printf("@PET|APPLIED|%s\n",old ? backup : "-");
 }
 
+#include "DeskTransfer.h"
 inline void command(const char *line) {
     if (!strcmp(line,"INFO")) info();
     else if (!strncmp(line,"BEGIN|",6)) start(line+6);
     else if (!strncmp(line,"FILE|",5)) put(line+5);
     else if (!strcmp(line,"APPLY")) apply();
+    else if (!strncmp(line,"DESK|",5)) desk::start(line+5);
+    else if (!strncmp(line,"PART|",5)) desk::part(line+5);
+    else if (!strcmp(line,"USE")) desk::use();
+    else if (!strcmp(line,"REVERT")) desk::revert();
+    else if (!strcmp(line,"PACK")) desk::info();
     else fail("COMMAND");
 }
 }

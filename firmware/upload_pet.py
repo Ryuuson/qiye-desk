@@ -77,7 +77,7 @@ def upload(link, counts, files):
     print("播放器已加载，更新完成。")
 
 
-def main():
+def project_board():
     target = next((p.device for p in comports() if (p.vid, p.pid) == (0x303A, 0x1001)
                    and (p.serial_number or "").lower() == MAC), None)
     if not target:
@@ -86,7 +86,11 @@ def main():
     link = serial.Serial(baudrate=115200, timeout=0.5, write_timeout=2)
     link.port = target
     link.dtr = link.rts = False
-    with link:
+    return link
+
+
+def main():
+    with project_board() as link:
         link.reset_input_buffer()
         status(link)
         if sys.argv[1:] == ["--write"]:

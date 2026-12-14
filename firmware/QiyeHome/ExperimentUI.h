@@ -6,6 +6,7 @@
 #include <time.h>
 #include "ExperimentState.h"
 #include "Companion.h"
+#include "DeskPack.h"
 #include "TaskBook.h"
 #include "GapPlan.h"
 #include "TaskManager.h"
@@ -25,7 +26,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -899,6 +900,10 @@ static void homePage() {
     lv_obj_set_ext_click_area(clockCaption, 12);
     lv_obj_add_event_cb(clockCaption, beginCapture, LV_EVENT_CLICKED, nullptr);
     timeText = text(clockCard, "--:--", 14, 50, 177, &qiye_digits);
+    if (desk_pack::info.count) {
+        lv_obj_add_flag(timeText,LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(timeText,navigate,LV_EVENT_CLICKED,reinterpret_cast<void *>(Album));
+    }
     colorText(timeText, HeroInk);
     lv_obj_set_style_text_letter_space(timeText, -2, 0);
 
@@ -973,6 +978,7 @@ static void petAt(int x, int y, pet_player::Pose pose) {
     pet_player::attach(pagePet,pose);
 }
 #include "FortuneView.h"
+#include "AlbumView.h"
 #include "ToolboxView.h"
 static void motionFeedback(uint32_t now) {
     if (page == ToolPlay) {
@@ -1778,6 +1784,11 @@ static void render() {
     onAccent = saved.dark ? 0x181818 : 0xffffff;
     signal = saved.dark ? 0xffb389 : 0x9b3900;
     hero = saved.dark ? 0x111111 : 0x181818;
+    if (desk_pack::info.count && !saved.dark && page==Home) {
+        bg=desk_pack::info.background;
+        ink=desk_pack::info.foreground;
+        signal=desk_pack::info.accent;
+    }
     timeText = timerText = timerHint = mainAction = progress = nullptr;
     dateText = brightnessText = clockShortcut = homeFocusTime = nullptr;
     pcDot = nullptr;
@@ -1795,7 +1806,7 @@ static void render() {
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
-                            page == PcEvents || page == PetDiary || page == PetProfile;
+                            page == PcEvents || page == PetDiary || page == PetProfile || page == Album;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1821,6 +1832,7 @@ static void render() {
         case PcEvents: pcEventsPage(); break;
         case PetDiary: petDiaryPage(); break;
         case PetProfile: petProfilePage(); break;
+        case Album: albumPage(); break;
         case Fortune: fortunePage(); break;
         case Toolbox: toolboxPage(); break;
         case ToolPlay: toolPlayPage(); break;
@@ -2043,6 +2055,13 @@ static void tick(lv_timer_t *) {
     applySpokenTask();
     checkReminders();
     updateReminderSound();
+    if (desk_pack::changed && !reminderOverlay) {
+        desk_pack::changed=false;
+        if (page==Home || page==Toolbox || page==Album) {
+            if (page==Album && !desk_pack::info.count) page=Home;
+            render();
+        }
+    }
     if(page==Assistant && expressionDemo){
         static const pet_player::Pose demo[] = {pet_player::Listening, pet_player::Thinking,
             pet_player::Speaking, pet_player::Task, pet_player::Focus, pet_player::Idle};
@@ -2055,6 +2074,7 @@ static void tick(lv_timer_t *) {
     if (page!=Home || !sleeping) pet_player::tick(millis());
     if (page == Fortune) updateFortune(millis());
     if (page == ToolPlay) updateTool(millis());
+    if (page == Album) updateAlbum(millis());
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
     else workbench::showCue(millis(),true);
     updateWorkbench();
@@ -2308,6 +2328,7 @@ inline void begin(const char *build, uint32_t width, uint32_t height,
     if (pet_player::mounted) {
         if (!SD_MMC.exists("/qiye")) SD_MMC.mkdir("/qiye");
         memory.begin("/sdcard/qiye/companion.csv",petWeek);
+        desk_pack::load();
     }
     if (!desk_motion::checkpoint("after_sd")) {
         desk_motion::restartWire();

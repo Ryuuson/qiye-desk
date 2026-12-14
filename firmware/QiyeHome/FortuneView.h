@@ -25,6 +25,7 @@ static void showBlocks(unsigned bits) {
 static void startFortune(bool cups) {
     if (drawing) return;
     cupsMode = cups;
+    lv_obj_set_y(fortuneLine1,99);
     drawing = true;
     drawStart = millis();
     toss = esp_random() & 3;
@@ -82,6 +83,18 @@ static void updateFortune(uint32_t now) {
     }
     unsigned day = (date.tm_year+1900)*10000u + (date.tm_mon+1)*100 + date.tm_mday;
     day = (day ^ (day >> 16)) * 0x45d9f3bu;
+    if (desk_pack::info.slips) {
+        const unsigned choice = (day ^ (day >> 16)) % desk_pack::info.slips;
+        char custom[desk_pack::TextBytes];
+        if (desk_pack::caption(desk_pack::info.meals+choice,custom)) {
+            updateLabel(fortuneTag,"今日一签");
+            lv_label_set_text_fmt(fortuneTitle,"第 %u 签",choice+1);
+            lv_obj_set_y(fortuneLine1,83);
+            updateLabel(fortuneLine1,custom);
+            updateLabel(fortuneLine2,"");
+            return;
+        }
+    }
     const unsigned idx = (day ^ (day >> 16)) % (sizeof(slips)/sizeof(slips[0]));
     const auto &s = slips[idx];
     char tag[48];

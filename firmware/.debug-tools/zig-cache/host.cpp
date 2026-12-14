@@ -10,6 +10,7 @@ namespace desk_motion {
 static unsigned esp_random(){return 1;}
 #include "ExperimentState.h"
 #include "Companion.h"
+#include "DeskPack.h"
 #include "TaskBook.h"
 #include "GapPlan.h"
 #include "DesktopArt.h"
@@ -116,6 +117,32 @@ int main(int argc, char** argv) {
         tasks.items[0].minutes=20;
         assert(qiye::planGap(tasks,20).mask==1);
         puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
+        return 0;
+    }
+    if(argc==2 && !strcmp(argv[1],"album")) {
+        desk_pack::load("zig-cache/album-test.qyp");
+        assert(desk_pack::info.count==2 && desk_pack::current==1);
+        capture(Home,"album-home");
+        tap(100,130);
+        assert(page==Album && lv_image_get_src(albumPhoto));
+        frame("album-clock");
+        tap(278,280);
+        assert(desk_pack::current==0);
+        tap(175,280);
+        tap(392,185);
+        assert(playing && controlsHidden);
+        hostMillis+=10000; updateAlbum(millis());
+        assert(desk_pack::current==1);
+        tap(392,185); tap(397,280);
+        assert(page==Home);
+        tap(160,25); tap(230,101); tap(230,280);
+        updateTool(millis()+750);
+        assert(!strcmp(lv_label_get_text(rollDetail),"香菇滑鸡饭"));
+        tap(284,25); tap(385,225); tap(100,262);
+        updateFortune(millis()+1200);
+        assert(!strcmp(lv_label_get_text(fortuneLine1),"今天适合主动一点。先把你的想法写下来，再从一件小事开始。"));
+        lv_refr_now(screen);frame("album-slip");
+        puts("PASS album: cover, wrap, slideshow, controls, meal and slip");
         return 0;
     }
     if(diaryDemo) {

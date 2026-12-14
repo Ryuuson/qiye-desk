@@ -23,6 +23,8 @@ static void enterTool(lv_event_t *e) {
 }
 static void toolboxPage() {
     text(body,"工具箱",16,15,175);
+    if (desk_pack::info.count)
+        styleButton(button("相册时钟",210,6,126,44,navigate,Album),ButtonTone::Ghost);
     styleButton(button("返回桌面",348,6,116,44,navigate,Home),ButtonTone::Ghost);
     for (int i=0; i<6; ++i) {
         const auto &item = pocketEntries[i];
@@ -99,6 +101,17 @@ static void updateTool(uint32_t now) {
             break;
         }
         case PocketTool::Meal: {
+            if (desk_pack::info.meals) {
+                lastChoice=chooseOther(desk_pack::info.meals);
+                char name[desk_pack::TextBytes];
+                if (desk_pack::caption(lastChoice,name)) {
+                    updateLabel(rollTitle,"今天就吃");
+                    lv_obj_set_y(rollTitle,55);
+                    lv_obj_set_y(rollDetail,87);
+                    updateLabel(rollDetail,name);
+                    break;
+                }
+            }
             static const char *const meals[]={"番茄鸡蛋面","黄焖鸡米饭","牛肉粉","咖喱鸡排饭","麻辣烫","鲜肉小馄饨",
                 "香菇滑鸡饭","素三鲜水饺","拌川","片儿川","豆腐煲","葱油拌面"};
             lastChoice=chooseOther(sizeof(meals)/sizeof(meals[0]));

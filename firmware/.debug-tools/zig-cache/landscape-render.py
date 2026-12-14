@@ -17,11 +17,13 @@ if 'lib' in sys.argv:
     call(['build-lib','-O','ReleaseFast','-lc','-j4','-femit-bin=zig-cache/render.lib']+incs+sources)
     print('Compiled LVGL and Qiye font library')
 if 'ui' in sys.argv:
+    if sys.argv[-1]=='album':
+        subprocess.run(['../../.venv/Scripts/python.exe','../sample_desk.py','--sim'],check=True)
     ui = (project/'ExperimentUI.h').read_text(encoding='utf-8')
     code = ui[ui.index('LV_FONT_DECLARE'):ui.index('static void applySpokenTask()')]
     (out/'screen.inc').write_text(code+'\n}\n', encoding='utf-8')
     call(['c++','-std=c++17','-O1','-o','zig-cache/render.exe',*incs,'zig-cache/host.cpp','../QiyeHome/DesktopArt.cpp','../QiyeHome/PetArt.cpp','zig-cache/render.lib'])
-    if sys.argv[-1] in ('fortune','motion','report','tools','week','ai','gap','diary'):
+    if sys.argv[-1] in ('fortune','motion','report','tools','week','ai','gap','diary','album'):
         subprocess.run(['zig-cache/render.exe',sys.argv[-1]], check=True, timeout=15)
     else:
         subprocess.run(['zig-cache/render.exe'], check=True, timeout=15)
