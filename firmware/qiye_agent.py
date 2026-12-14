@@ -110,7 +110,7 @@ TOOLS = {
     "get_focus_week": ("近七天专注统计和昨天、今天的时长对比", ("近七天", "近7天", "最近七天", "最近一周", "专注趋势", "昨天专注", "昨天学了")),
     "get_weather": ("杭州此刻的室外天气、气温和湿度", ("天气", "气温", "湿度", "下雨", "带伞")),
     "get_pc_status": ("电脑 CPU、内存和系统盘占用率", ("cpu", "内存", "占用", "系统盘", "电脑忙", "电脑现在忙", "电脑状态", "电脑负载")),
-    "get_job_status": ("电脑工作台上报的任务状态和用时", ("工作台", "程序", "编译", "电脑任务", "运行完", "跑完")),
+    "get_job_status": ("电脑工作台上报的任务状态和用时", ("工作台", "程序", "编译", "电脑任务", "任务进度", "运行完", "跑完")),
     "get_focus_stats": ("今日专注、剩余计时和累计专注", ("专注", "计时", "学习", "番茄", "学了")),
     "get_tasks": ("屏幕上未完成的待办数量", ("待办", "任务", "要做", "没做")),
     "get_pet_status": ("奶蛙的当前心情、相伴天数与连续见面天数", ("奶蛙", "宠物", "心情", "见面", "陪伴", "相伴")),
@@ -150,7 +150,13 @@ def model_choice(question):
             return name
 
 
-def answer(question, db, use_model=False):
+def latest_summary(db, after=0):
+    row = db.execute("SELECT received,summary FROM device WHERE id=1").fetchone()
+    if row and row[0] > after and time.time() - row[0] <= 10:
+        return json.loads(row[1])
+
+
+def answer(question, db, use_model=False, after=0):
     if use_model:
         try:
             name = model_choice(question)
@@ -160,10 +166,9 @@ def answer(question, db, use_model=False):
     else:
         name = local_choice(question)
     if name in DEVICE_TOOLS or name == "get_briefing":
-        row = db.execute("SELECT received,summary FROM device WHERE id=1").fetchone()
-        if not row or time.time() - row[0] > 10:
+        data = latest_summary(db, after)
+        if data is None:
             return "未收到近期设备数据。请连接屏幕并启动电脑助手。"
-        data = json.loads(row[1])
         return briefing(data, db) if name == "get_briefing" else DEVICE_TOOLS[name](data)
     if name == "get_job_status":
         return get_job_status(db)
