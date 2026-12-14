@@ -2,7 +2,15 @@
 
 [本周任务](../组内开发说明.md) · [源码入口](QiyeHome/README.md) · [重新编译](#重新编译)
 
-本页列出源码支持的功能。主板当前版本看启动日志。任务组员无需接设备，体感实验只运行带 replay 的命令。
+本页列出源码支持的功能。主板当前版本看启动日志。任务包和电脑程序跟踪可在电脑独立开发。
+
+## 空档计划
+
+打开「任务 → 空档计划」，选择 10、20、30 或 45 分钟。点「开始第一项」沿用原专注计时。完成后若剩余预算还能容纳待办，专注页会出现「接着安排」按钮。再次点击会根据最新待办重排，下一项需手动开始。运行或暂停中只能返回当前专注。任务为空或时间不足时可改时长或返回任务页。
+
+[排程函数](QiyeHome/GapPlan.h)对最多 8 条待办枚举至多 255 个非空组合，先在不超时的组合中最大化总时长，再选任务数较少的一组。按任务列表顺序执行。预算按预计专注分钟扣减，暂停和休息不计入，提醒不作截止时间。剩余预算只在当前会话有效，不改任务存储格式。
+
+用现有 LVGL 模拟环境运行 `python firmware/.debug-tools/zig-cache/landscape-render.py ui gap`。[模拟画面](空档计划.png)中，18 分钟单项比 5 和 15 分钟的组合少利用 2 分钟。
 
 ## 近七天专注
 
@@ -43,7 +51,7 @@
 
 体感基于微雪 3.5B 的 QMI8658，使用随板 [SensorLib](../ESP32-S3-Touch-LCD-3.5B-Demo/Arduino/libraries/SensorLib/LICENSE)（MIT）的地址定义。串口显示 `[QMI8658] addr=6b accel=1 gyro=1` 表示两个传感器均已启用。识别横向加速度相对基线的四次交替变化，默认每次至少 0.45 g，反向间隔 65 至 310 毫秒。陀螺仪只辅助判断机身是否已经放稳。触发后至少间隔一秒，且平稳 320 毫秒才可再次触发。彩蛋页显示「体感未连接」或「体感读取失败」时仍可点按。
 
-在仓库根目录运行 `python firmware/.debug-tools/motion_capture.py replay` 复现原始记录。省略 replay 会进入设备采样并可能覆盖输入。整合人另采数据时先用 `python -m pip install pyserial==3.5` 安装串口库，再复制脚本到独立目录并使用新文件名。组员按[回放步骤](../组内开发说明.md#组员-b)交件。
+在仓库根目录运行 `python firmware/.debug-tools/motion_capture.py replay` 复现原始记录。省略 replay 会进入设备采样并可能覆盖输入。整合人另采数据时先用 `python -m pip install pyserial==3.5` 安装串口库，再复制脚本到独立目录并使用新文件名。
 
 2026-12-14 采集的 1,306 组数据中有 1,299 组有效。新版固件回放时仅在左右晃动阶段第 22.201 秒触发一次，静置、打字及轻转均未触发。模拟单次平移和桌面振动也未触发。实机手感仍待确认。
 
@@ -121,7 +129,7 @@ Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记
 
 ## 重新编译
 
-组员做动画与数据回放无需编译。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
+组员开发手机组件与电脑跟踪工具无需编译固件。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\setup-team.ps1

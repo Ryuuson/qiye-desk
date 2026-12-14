@@ -6,6 +6,7 @@
 #include <time.h>
 #include "ExperimentState.h"
 #include "TaskBook.h"
+#include "GapPlan.h"
 #include "TaskManager.h"
 #include "PetPlayer.h"
 #include "VoiceAudio.h"
@@ -23,7 +24,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -81,6 +82,7 @@ static bool networkScanPending = false;
 static lv_obj_t *clockInput, *clockMessage, *clockShortcut;
 static Page clockReturn = Settings;
 static uint32_t editId = 0, timerTaskId = 0;
+static unsigned gapBudget = 20, gapLeft = 0;
 static bool showCompleted = false;
 static lv_obj_t *editTitle, *editMinutes, *editReminder, *editorMessage;
 static uint32_t editorDelay = 0;
@@ -348,7 +350,10 @@ static void advance() {
 static void timerAction(lv_event_t *) {
     advance();
     if (timer.state == qiye::TimerState::Running) timer.pause();
-    else timer.start(millis());
+    else {
+        if (timer.state != qiye::TimerState::Paused) gapLeft = 0;
+        timer.start(millis());
+    }
     render();
 }
 static void resetTimer(lv_event_t *) { advance(); timer.reset(); render(); }
@@ -370,8 +375,9 @@ static void filterTasks(lv_event_t *event) {
     showCompleted = eventValue(event) != 0;
     render();
 }
-static void beginTaskFocus(int index) {
+static void beginTaskFocus(int index, unsigned remainingBudget = 0) {
     if (timer.configure(tasks.items[index].minutes * 60000, false)) {
+        gapLeft = remainingBudget;
         timerTaskId = tasks.items[index].id;
         timer.start(millis());
     }
@@ -823,6 +829,62 @@ static void freeFocus(lv_event_t *) {
     if(timer.configure(25*60000,false))timerTaskId=0;
     page=Focus;render();
 }
+static void openGap(lv_event_t *event) {
+    gapBudget = eventValue(event);
+    page = Gap;
+    render();
+}
+static void startGap(lv_event_t *event) {
+    const int index = tasks.find(eventValue(event));
+    if (timer.active()) { page = Focus; render(); return; }
+    if (index < 0 || tasks.items[index].done || tasks.items[index].minutes > gapBudget) {
+        render();
+        return;
+    }
+    beginTaskFocus(index, gapBudget - tasks.items[index].minutes);
+}
+static void gapPage() {
+    const auto plan = qiye::planGap(tasks, gapBudget);
+    text(body, "空档计划", 16, 16, 130);
+    auto summary = text(body, "", 144, 16, 202);
+    lv_label_set_text_fmt(summary, "安排 %u / %u 分钟", plan.minutes, gapBudget);
+    colorText(summary, muted);
+    styleButton(button("返回任务", 348, 6, 116, 44, navigate, Tasks), ButtonTone::Ghost);
+    const unsigned options[] = {10, 20, 30, 45};
+    for (int i = 0; i < 4; ++i) {
+        char label[24];
+        snprintf(label, sizeof(label), "%u 分钟", options[i]);
+        auto choice = button(label, 16 + i * 114, 56, 106, 44, openGap, options[i]);
+        selectSegment(choice, gapBudget == options[i]);
+    }
+    auto list = panel(body, 16, 110, 448, 140, paper, 16);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(list, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_scroll_dir(list, LV_DIR_VER);
+    unsigned first = 0, row = 0;
+    for (unsigned i = 0; i < tasks.count; ++i) {
+        if (!(plan.mask & (1u << i))) continue;
+        const auto &task = tasks.items[i];
+        if (!row) first = task.id;
+        const int y = 10 + 45 * row++;
+        auto number = text(list, "", 16, y, 34);
+        lv_label_set_text_fmt(number, "%02u", row);
+        colorText(number, signal);
+        singleLine(list, task.title, 58, y, 278);
+        auto duration = text(list, "", 342, y, 96);
+        lv_label_set_text_fmt(duration, "%u 分钟", unsigned(task.minutes));
+        colorText(duration, muted);
+    }
+    if (!first) {
+        text(list, "没有合适的待办", 16, 34, 400);
+        colorText(text(list, "换个时长，或添加一件小事。", 16, 76, 410), muted);
+    }
+    auto rest = text(body, "", 16, 276, 220);
+    lv_label_set_text_fmt(rest, "%u 件  余 %u 分钟", plan.count, gapBudget - plan.minutes);
+    if (timer.active()) button("返回专注", 242, 262, 222, 48, navigate, Focus, true);
+    else if (first) button("开始第一项", 242, 262, 222, 48, startGap, first, true);
+    else button("查看任务", 242, 262, 222, 48, navigate, Tasks, true);
+}
 static void tasksPage() {
     text(body, "任务", 16, 14, 90, &qiye_heading);
     panel(body, 194, 4, 270, 50, surface);
@@ -895,7 +957,8 @@ static void tasksPage() {
         if (timer.active() && task.id == timerTaskId) lv_obj_add_state(check, LV_STATE_DISABLED);
         y += 50;
     }
-    button(timer.active() ? "返回计时" : "自由专注", 16, 213, 288, 44, freeFocus);
+    button(timer.active() ? "返回计时" : "自由专注", 16, 213, 140, 44, freeFocus);
+    button("空档计划", 164, 213, 140, 44, openGap, 20);
     auto add = button(tasks.count == 8 ? "任务已满" : "+ 新增", 316, 213, 148, 44, editTask, 0, true);
     if (tasks.count == 8) lv_obj_add_state(add, LV_STATE_DISABLED);
 }
@@ -962,6 +1025,12 @@ static void connectPage() {
 }
 static void focusPage() {
     text(body, "专注", 16, 14, 96, &qiye_heading);
+    if (timer.state == qiye::TimerState::Finished && gapLeft && timerTaskId &&
+        qiye::planGap(tasks, gapLeft).count) {
+        char label[40];
+        snprintf(label, sizeof(label), "接着安排 %u 分钟", gapLeft);
+        button(label, 112, 7, 224, 44, openGap, gapLeft, true);
+    }
     auto history = button("完成记录", 344, 7, 120, 44, navigate, History);
     styleButton(history, ButtonTone::Ghost);
     auto card = panel(body, 16, 58, 204, 188, hero, 16);
@@ -1550,7 +1619,7 @@ static void render() {
     lv_obj_set_style_text_font(body, &qiye_cn, 0);
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
-                            page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView;
+                            page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1562,6 +1631,7 @@ static void render() {
     switch (page) {
         case Home: homePage(); break;
         case Tasks: tasksPage(); break;
+        case Gap: gapPage(); break;
         case Focus: focusPage(); break;
         case Settings: settingsPage(); break;
         case History: historyPage(); break;
@@ -1699,7 +1769,7 @@ static void applySpokenTask() {
     snprintf(voiceTaskStatus, sizeof(voiceTaskStatus), "%s\n%s", result, task.title);
     Serial.printf("[TASK] voice action=%d id=%lu\n", static_cast<int>(spoken.action),
                   static_cast<unsigned long>(task.id));
-    if (page == Home || page == Tasks) render();
+    if (page == Home || page == Tasks || page == Gap) render();
 }
 static void dismissReminder(lv_event_t *event) {
     lv_msgbox_close_async(reminderOverlay);

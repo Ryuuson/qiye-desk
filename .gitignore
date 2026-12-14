@@ -36,8 +36,8 @@ node_modules/
 /*.3mf
 /firmware/横屏界面.png
 /firmware/QiyeHome/DeskHome.h
-/team/pet/out/
-/team/motion/out/
+/team/kits/out/
+/team/jobs/out/
 /firmware/汇报_*/
 /firmware/DeskHome.h
 /firmware/v0.3使用说明.md

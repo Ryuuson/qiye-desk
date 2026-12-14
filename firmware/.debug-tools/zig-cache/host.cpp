@@ -10,6 +10,7 @@ namespace desk_motion {
 static unsigned esp_random(){return 1;}
 #include "ExperimentState.h"
 #include "TaskBook.h"
+#include "GapPlan.h"
 #include "DesktopArt.h"
 #include "PetPlayer.h"
 #include "VoiceAudio.h"
@@ -86,6 +87,34 @@ int main(int argc, char** argv) {
     tasks.put(0,"提交实验报告",5);
     tasks.put(0,"准备课堂展示",15);
     tasks.setReminder(2,demoNow(nullptr)+600);
+    if (argc==2 && !strcmp(argv[1],"gap")) {
+        storageReady=true;
+        tasks.items[0].minutes=18;
+        capture(Tasks,"gap-entry");
+        tap(230,235);
+        assert(page==Gap && gapBudget==20 && qiye::planGap(tasks,20).mask==6);
+        frame("gap-plan");
+        tap(56,80);
+        assert(gapBudget==10 && qiye::planGap(tasks,10).mask==2);
+        tap(180,80); tap(340,282);
+        assert(page==Focus && timer.active() && timerTaskId==2 && gapLeft==15);
+        tap(180,288); tap(230,235); tap(340,282);
+        assert(page==Focus && timerTaskId==2 && timer.active());
+        timer.lastTick=millis()-timer.duration;
+        advance(); lv_refr_now(screen);
+        assert(tasks.items[1].done && timer.state==qiye::TimerState::Finished);
+        frame("gap-next");
+        tap(215,26);
+        assert(page==Gap && gapBudget==15 && qiye::planGap(tasks,15).mask==4);
+        tap(340,282);
+        assert(timerTaskId==3 && gapLeft==0 && timer.active());
+        assert(!qiye::planGap(tasks,10).count);
+        tasks.items[1].done=0;
+        tasks.items[0].minutes=20;
+        assert(qiye::planGap(tasks,20).mask==1);
+        puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
+        return 0;
+    }
     if(aiDemo) {
         capture(Home,"ai-base");
         auto send=[](int state,uint32_t at) {
