@@ -69,6 +69,22 @@ struct FocusWeek {
     }
 };
 
+// Seven date tags, each with four bits for the six-hour periods of a day.
+struct PetWeek {
+    uint32_t days[7] = {};
+    unsigned visits(uint32_t day) const {
+        const uint32_t entry = days[day % 7];
+        return entry >> 4 == day ? entry & 15u : 0;
+    }
+    bool greet(uint32_t day, unsigned hour) {
+        const unsigned bit = 1u << (hour / 6);
+        const unsigned seen = visits(day);
+        if (seen & bit) return false;
+        days[day % 7] = (day << 4) | seen | bit;
+        return true;
+    }
+};
+
 // Stored as one NVS blob so related fields are committed together.
 struct SavedState {
     uint32_t version = 1;

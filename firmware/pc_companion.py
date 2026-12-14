@@ -9,6 +9,7 @@ import sqlite3
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from threading import Thread
 from urllib.request import urlopen
 
 ROOT = Path(__file__).resolve().parent
@@ -77,7 +78,41 @@ def weather_frame():
     return f"@HZ|{temp}|{humidity}|{current['weather_code']}\n"
 
 
-def monitor(db, port, weather=True):
+def policy_frame(row):
+    """Send just the interruption policy, never the application or raw events."""
+    if row["version"] != "1.0" or type(row["fullscreen"]) is not bool:
+        raise ValueError("unsupported context")
+    quiet = row["fullscreen"] or row["activity"] in ("idle", "meeting")
+    return b"@QF|1\n" if quiet else b"@QF|0\n"
+
+
+def context_frames(stream, live):
+    for line in stream:
+        try:
+            row = json.loads(line)
+            if live and (row["mode"] != "live" or abs(time.time() - row["ts"]) > 5):
+                continue
+            yield policy_frame(row)
+        except (KeyError, TypeError, ValueError):
+            print("已忽略格式不符的环境记录", file=sys.stderr)
+
+
+class ContextReader:
+    """Read stdin independently so the USB loop never waits for the collector."""
+    def __init__(self):
+        self.latest = None
+        Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for frame in context_frames(sys.stdin, live=True):
+            self.latest = time.monotonic(), frame
+
+    def frame(self):
+        sample = self.latest
+        return sample[1] if sample and time.monotonic() - sample[0] < 5 else b""
+
+
+def monitor(db, port, weather=True, context_stdin=False):
     sys.path.extend(str(TOOLS / d) for d in ("pc-libs", "esptool-py"))
     import psutil
     import serial
@@ -93,6 +128,7 @@ def monitor(db, port, weather=True):
         link.dtr = link.rts = False
         link.open()
         print(f"栖页已打开 {port}，按 Ctrl+C 停止。")
+    context = ContextReader() if context_stdin else None
     disk = os.getenv("SystemDrive", "C:") + "/"
     before = psutil.net_io_counters()
     last = time.monotonic()
@@ -117,7 +153,8 @@ def monitor(db, port, weather=True):
             if not port:
                 print(frame, end="")
                 return
-            link.write(frame.encode("ascii"))
+            policy = context.frame() if context else b""
+            link.write(policy + frame.encode("ascii"))
             if request and request.done():
                 try:
                     conditions = request.result()
@@ -142,17 +179,23 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="action", required=True)
     commands.add_parser("preview")
+    commands.add_parser("context-preview", help="从标准输入读取环境 JSONL，预览静默策略，不打开串口")
     commands.add_parser("hook")
     commands.add_parser("config")
     live = commands.add_parser("monitor")
     live.add_argument("--port", default="auto")
     live.add_argument("--no-weather", action="store_true")
+    live.add_argument("--context-stdin", action="store_true", help="接收实时环境 JSONL，自动控制桌面提示")
     status = commands.add_parser("status")
     status.add_argument("state", choices=STATES)
     status.add_argument("--source", default="Script")
     args = cli.parse_args()
     if args.action == "config":
         return config()
+    if args.action == "context-preview":
+        for frame in context_frames(sys.stdin, live=False):
+            print(frame.decode("ascii"), end="", flush=True)
+        return
     db = database()
     if args.action == "hook":
         hook(db, json.loads(sys.stdin.buffer.read()))
@@ -161,7 +204,8 @@ def main():
             cli.error("来源限 1–24 个英文字母、数字、空格、点、下划线、短横线，首位为字母或数字")
         report(db, "manual:" + args.source, args.source, args.state)
     else:
-        monitor(db, getattr(args, "port", None), not getattr(args, "no_weather", False))
+        monitor(db, getattr(args, "port", None), not getattr(args, "no_weather", False),
+                getattr(args, "context_stdin", False))
 
 
 if __name__ == "__main__":

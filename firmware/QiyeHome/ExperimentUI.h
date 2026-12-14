@@ -24,11 +24,12 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
 static qiye::FocusWeek focusWeek;
+static qiye::PetWeek petWeek;
 static Preferences preferences;
 static bool storageReady = false;
 static bool storageOK = true;
@@ -540,23 +541,80 @@ static void changeMonth(lv_event_t *event) {
 
 static void freeFocus(lv_event_t *);
 static lv_obj_t *toolShortcut, *pcShortcut, *pcLink, *pcSource, *pcState, *pcClock, *pcStats[3], *pcNetwork;
+static lv_obj_t *pcDot, *eventsLabel, *eventAges[workbench::EventLimit];
+static const char *pcStatus(unsigned state, const char *source) {
+    static const char *names[] = {"空闲", "运行中", "等待处理", "本轮结束", "已中断"};
+    return state == 2 && !strcmp(source,"Codex") ? "等你确认" : names[state];
+}
+static void updateEventAges() {
+    const auto now = millis();
+    for (unsigned i = 0; i < workbench::eventCount; ++i) {
+        const unsigned minutes = (now - workbench::recent[i].at) / 60000;
+        char age[32] = "刚刚";
+        if (minutes >= 1440) snprintf(age,sizeof(age),"%u 天前",minutes/1440);
+        else if (minutes >= 60) snprintf(age,sizeof(age),"%u 小时前",minutes/60);
+        else if (minutes) snprintf(age,sizeof(age),"%u 分前",minutes);
+        updateLabel(eventAges[i], age);
+    }
+}
+static void pcEventsPage() {
+    text(body, "最近动态", 16, 15, 130);
+    if (timer.active()) button("返回专注", 214, 6, 118, 44, navigate, Focus);
+    styleButton(button("回工作台", 344, 6, 120, 44, navigate, Workbench), ButtonTone::Ghost);
+    const char *headers[] = {"来源", "当时状态", "任务用时", "收到"};
+    const int columns[] = {30, 166, 268, 382};
+    for (int i = 0; i < 4; ++i)
+        colorText(text(body,headers[i],columns[i],58,96), muted);
+    auto list = panel(body,16,86,448,222,paper,16);
+    if (!workbench::eventCount) {
+        auto empty = text(list, "还没有电脑任务动态", 0, 92, 448);
+        lv_obj_set_style_text_align(empty, LV_TEXT_ALIGN_CENTER, 0);
+        colorText(empty, muted);
+    }
+    for (unsigned i = 0; i < workbench::eventCount; ++i) {
+        const auto &e = workbench::recent[i];
+        const int y = 11 + 44*i;
+        if (i) panel(list,14,y-10,420,1,line,0);
+        singleLine(list,e.source,14,y,128);
+        auto state = text(list,pcStatus(e.state,e.source),150,y,98);
+        if (e.state == 4) colorText(state, signal);
+        char elapsed[32];
+        snprintf(elapsed,sizeof(elapsed),"%02u:%02u:%02u",e.seconds/3600,e.seconds/60%60,e.seconds%60);
+        singleLine(list,elapsed,252,y,108);
+        eventAges[i] = text(list,"",366,y,80);
+        colorText(eventAges[i], muted);
+    }
+    updateEventAges();
+    if (!reminderOverlay) {
+        workbench::unread = 0;
+        workbench::deferred = false;
+    }
+}
 static void updateWorkbench() {
+    if (pcDot) hideWhen(pcDot, !workbench::unread);
+    if (page == PcEvents) {
+        if (workbench::unread && !reminderOverlay) render();
+        else if (!workbench::unread) updateEventAges();
+        return;
+    }
     if (page != Home && page != Workbench) return;
     const auto &s = workbench::current;
     bool online = workbench::online(millis());
-    const char *states[] = {"空闲", "运行中", "等待处理", "本轮结束", "已中断"};
-    if (s.state==2 && strcmp(s.source,"Codex")==0) states[2]="等你确认";
+    const char *status = pcStatus(s.state,s.source);
     if (page == Home) {
         hideWhen(pcShortcut, !online || !s.state);
         hideWhen(toolShortcut, online && s.state);
-        if (online && s.state) updateLabel(lv_obj_get_child(pcShortcut, 0), states[s.state]);
+        if (online && s.state) updateLabel(lv_obj_get_child(pcShortcut, 0), status);
         return;
     }
-    updateLabel(pcLink, online ? "USB 已连接" : "电脑离线");
+    char buf[80] = "最近动态";
+    if (workbench::unread) snprintf(buf,sizeof(buf),"动态 %u",workbench::unread);
+    updateLabel(eventsLabel,buf);
+    updateLabel(pcLink, !online ? "电脑离线" : workbench::quietNow(millis()) ? "USB 已连接 · 静默" : "USB 已连接");
     updateLabel(pcSource, !online ? "USB" : s.state ? s.source : "AI");
     updateLabel(pcState, !online ? "连接数据线，启动电脑助手" :
-                s.state ? states[s.state] : "等待任务上报");
-    char buf[80] = "";
+                s.state ? status : "等待任务上报");
+    buf[0] = 0;
     if (online && s.state)
         snprintf(buf, sizeof(buf), "%02u:%02u:%02u", s.seconds/3600, s.seconds/60%60, s.seconds%60);
     updateLabel(pcClock, buf);
@@ -570,6 +628,10 @@ static void updateWorkbench() {
 }
 static void workbenchPage() {
     text(body, "工作台", 16, 15, 110);
+    auto events = button("最近动态", 108, 5, 120, 44, navigate, PcEvents);
+    styleButton(events, ButtonTone::Ghost);
+    eventsLabel = lv_obj_get_child(events,0);
+    colorText(eventsLabel,signal);
     pcLink = text(body, "", 246, 15, 218);
     lv_obj_set_style_text_align(pcLink, LV_TEXT_ALIGN_RIGHT, 0);
     colorText(pcLink, muted);
@@ -633,9 +695,64 @@ static void petReply(const char *message, pet_player::Pose pose, uint32_t now) {
     hideWhen(petBadge,true);
 }
 static void patPet(lv_event_t *) {
-    if (motionPrompt || desk_motion::recording) return;
-    const char *lines[]={"摸摸头，收到啦!","一起加油吧!","今天也有你呀!"};
-    petReply(sleeping ? "醒啦，我在呢!" : lines[esp_random()%3],pet_player::Speaking,millis());
+    if (motionPrompt || desk_motion::recording || reminderOverlay) return;
+    const char *lines[]={"摸摸头，收到啦!","一起加油吧!","长按看看日记"};
+    const char *message = lines[esp_random()%3];
+    const time_t now = time(nullptr);
+    tm local{};
+    if (board_clock::validEpoch(now) && localtime_r(&now,&local)) {
+        const auto day = localDay(now);
+        const bool first = petWeek.visits(day)==0;
+        if (petWeek.greet(day,local.tm_hour)) {
+            storageOK = storageReady && preferences.putBytes("petWeek",&petWeek,sizeof(petWeek))==sizeof(petWeek);
+            const char *hello[]={"夜深啦，早点睡","早上好呀!","下午好呀!","晚上好呀!"};
+            message = first ? hello[local.tm_hour/6] : "又见面啦!";
+        }
+    }
+    petReply(sleeping ? "醒啦，我在呢!" : message,pet_player::Speaking,millis());
+}
+static void openPetDiary(lv_event_t *) {
+    if (motionPrompt || desk_motion::recording || reminderOverlay) return;
+    page=PetDiary;
+    render();
+}
+static void petDiaryPage() {
+    text(body,"相伴日记",16,15,152);
+    styleButton(button("返回桌面",348,6,116,44,navigate,Home),ButtonTone::Ghost);
+    const time_t now=time(nullptr);
+    if (!board_clock::validEpoch(now)) {
+        text(body,"先校准时间，再记录我们的见面日期。",30,124,424);
+        button("设置时间",130,180,220,48,openClockSettings,0,true);
+        return;
+    }
+    const auto today = localDay(now);
+    auto card=panel(body,16,55,448,206,paper,16);
+    const char *periods[]={"凌晨","上午","下午","晚上"};
+    for (int j=0; j<4; ++j)
+        colorText(text(card,periods[j],14,50+37*j,56),muted);
+    unsigned days = 0;
+    for (int i=0; i<7; ++i) {
+        const unsigned visits = petWeek.visits(today-6+i);
+        if (visits) ++days;
+        const int x = 66+53*i;
+        auto label = text(card,"今天",x,12,51);
+        if (i!=6) {
+            const time_t date = now-(6-i)*86400;
+            tm local{};
+            localtime_r(&date,&local);
+            lv_label_set_text_fmt(label,"%d/%d",local.tm_mon+1,local.tm_mday);
+        }
+        lv_obj_set_style_text_align(label,LV_TEXT_ALIGN_CENTER,0);
+        colorText(label,i==6 ? signal : muted);
+        for (int j=0; j<4; ++j)
+            panel(card,x+5,50+37*j,41,24,visits & (1u<<j) ? IndustrialOrange : surface,7);
+    }
+    auto summary=text(body,"",138,15,202);
+    lv_label_set_text_fmt(summary,"近七天见面 %u 天",days);
+    colorText(summary,muted);
+    auto hint=text(body,"点一下奶蛙，点亮当前时段",0,279,480);
+    lv_obj_set_style_text_align(hint,LV_TEXT_ALIGN_CENTER,0);
+    colorText(hint,muted);
 }
 static void refreshHome(uint32_t now, uint32_t inactive) {
     if (nextEpoch) {
@@ -649,7 +766,7 @@ static void refreshHome(uint32_t now, uint32_t inactive) {
     }
     const bool busy=motionPrompt || desk_motion::recording || reminderOverlay;
     const bool interacting=surprised && now-petStart<2200;
-    const bool cue=workbench::showWaitingCue(now,busy || interacting || timer.active() || !workbench::online(now));
+    const bool cue=workbench::showCue(now,busy || interacting || timer.active() || !workbench::online(now));
     if (busy || interacting) return;
     surprised=false;
     const uint32_t idle=inactive<now-homeSince ? inactive : now-homeSince;
@@ -660,12 +777,18 @@ static void refreshHome(uint32_t now, uint32_t inactive) {
         lv_image_set_scale(pet_player::image,nap?158:190);
     }
     if (cue) {
-        pet_player::set(pet_player::Listening);
-        updateLabel(clockCaption,"看看工作台");
+        const unsigned state = workbench::current.state;
+        if (workbench::recap) {
+            pet_player::set(pet_player::Listening);
+            updateLabel(clockCaption,"工作台有新动态");
+        } else {
+            pet_player::set(state==2 ? pet_player::Listening : state==3 ? pet_player::Speaking : pet_player::Thinking);
+            updateLabel(clockCaption,state==2 ? "看看工作台" : state==3 ? "电脑任务已结束" : "电脑任务已中断");
+        }
         colorText(clockCaption,0xffb389);
         return;
     }
-    if (!sleeping && !timer.active() && now-homeSince>=nextTrick) {
+    if (!sleeping && !timer.active() && !workbench::quietNow(now) && now-homeSince>=nextTrick) {
         const bool wave=esp_random()&1;
         const auto since=homeSince;
         petReply(wave?"嗨，我在这儿!":"想到了什么?",wave?pet_player::Speaking:pet_player::Thinking,now);
@@ -734,7 +857,8 @@ static void homePage() {
     lv_image_set_scale(companion, 190);
     lv_obj_set_pos(companion, 115, 93);
     lv_obj_add_flag(companion, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(companion, patPet, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(companion, patPet, LV_EVENT_SHORT_CLICKED, nullptr);
+    lv_obj_add_event_cb(companion, openPetDiary, LV_EVENT_LONG_PRESSED, nullptr);
     petBadge=text(clockCard,"Zzz",155,99,44,&qiye_meta);
     colorText(petBadge,0xffb389);
     hideWhen(petBadge,true);
@@ -1606,6 +1730,7 @@ static void render() {
     hero = saved.dark ? 0x111111 : 0x181818;
     timeText = timerText = timerHint = mainAction = progress = nullptr;
     dateText = brightnessText = clockShortcut = homeFocusTime = nullptr;
+    pcDot = nullptr;
     const auto audioState=voice_audio::snapshot();
     if(audioState.phase==voice_audio::Phase::Recording ||
         (audioState.phase==voice_audio::Phase::Playing && !audioState.reminderPlaying) ||
@@ -1619,7 +1744,8 @@ static void render() {
     lv_obj_set_style_text_font(body, &qiye_cn, 0);
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
-                            page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap;
+                            page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
+                            page == PcEvents || page == PetDiary;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1642,6 +1768,8 @@ static void render() {
         case DeleteConfirm: confirmPage(); break;
         case Assistant: assistantPage(); break;
         case Workbench: workbenchPage(); break;
+        case PcEvents: pcEventsPage(); break;
+        case PetDiary: petDiaryPage(); break;
         case Fortune: fortunePage(); break;
         case Toolbox: toolboxPage(); break;
         case ToolPlay: toolPlayPage(); break;
@@ -1667,6 +1795,10 @@ static void render() {
         lv_obj_align(label, LV_ALIGN_CENTER, 12, 0);
         colorText(label, selected ? ink : muted);
         lv_obj_align(symbol(item, icons[i], selected ? IndustrialOrange : muted), LV_ALIGN_CENTER, i == 2 ? -31 : -24, 0);
+        if (i == 2) {
+            pcDot = panel(item, 99, 7, 8, 8, IndustrialOrange, LV_RADIUS_CIRCLE);
+            hideWhen(pcDot, !workbench::unread);
+        }
     }
     updateClock();
     if (page == Home) updateTimer();
@@ -1873,7 +2005,7 @@ static void tick(lv_timer_t *) {
     if (page == Fortune) updateFortune(millis());
     if (page == ToolPlay) updateTool(millis());
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
-    else workbench::showWaitingCue(millis(),true);
+    else workbench::showCue(millis(),true);
     updateWorkbench();
     updateClock();
     updateTimer();
@@ -2089,6 +2221,8 @@ inline void begin(const char *build, uint32_t width, uint32_t height,
     if (hasLegacy) saved = loaded;
     if (storageReady && preferences.isKey("focusWeek") && preferences.getBytesLength("focusWeek")==sizeof(focusWeek))
         preferences.getBytes("focusWeek",&focusWeek,sizeof(focusWeek));
+    if (storageReady && preferences.isKey("petWeek") && preferences.getBytesLength("petWeek")==sizeof(petWeek))
+        preferences.getBytes("petWeek",&petWeek,sizeof(petWeek));
     const size_t taskBytes = storageReady && preferences.isKey("tasks") ? preferences.getBytesLength("tasks") : 0;
     if (taskBytes == sizeof(qiye::TaskBook)) {
         qiye::TaskBook loadedTasks;

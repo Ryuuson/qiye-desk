@@ -40,11 +40,12 @@ static lv_display_t *screen;
 static lv_indev_t *touch;
 static lv_point_t point;
 static bool down;
-static void tap(int x,int y) {
+static void tap(int x,int y, unsigned hold=65) {
     point={x,y};
     down=true;
     lv_indev_read(touch);
-    lv_tick_inc(65);
+    lv_tick_inc(hold);
+    if (hold>65) lv_indev_read(touch);
     down=false;
     lv_indev_read(touch);
     lv_refr_now(screen);
@@ -80,7 +81,8 @@ int main(int argc, char** argv) {
     const bool toolsDemo=argc==2 && !strcmp(argv[1],"tools");
     const bool weekDemo=argc==2 && !strcmp(argv[1],"week");
     const bool aiDemo=argc==2 && !strcmp(argv[1],"ai");
-    frog=aiDemo || toolsDemo || weekDemo || (argc==2 && !strcmp(argv[1],"report"));
+    const bool diaryDemo=argc==2 && !strcmp(argv[1],"diary");
+    frog=diaryDemo || aiDemo || toolsDemo || weekDemo || (argc==2 && !strcmp(argv[1],"report"));
     pet_player::begin();
     assert(pet_player::availableStates()==(withCard?6:0));
     tasks.put(0,"整理设计草图",25);
@@ -115,6 +117,31 @@ int main(int argc, char** argv) {
         puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
         return 0;
     }
+    if(diaryDemo) {
+        storageReady=true;
+        const auto today=localDay(demoNow(nullptr));
+        assert(petWeek.greet(today-7,7) && !petWeek.visits(today));
+        petWeek.greet(today-6,8); petWeek.greet(today-6,13);
+        petWeek.greet(today-5,21);petWeek.greet(today-3,10);
+        petWeek.greet(today-2,12);petWeek.greet(today-2,18);
+        petWeek.greet(today-1,9);petWeek.greet(today-1,17);
+        capture(Home,"diary-home");
+        tap(173,201,650);
+        assert(page==PetDiary && !petWeek.visits(today));
+        tap(410,25);
+        assert(page==Home);
+        tap(173,201);
+        assert(page==Home && petWeek.visits(today)==4 && !petWeek.visits(today-7));
+        assert(!strcmp(lv_label_get_text(clockCaption),"下午好呀!"));
+        assert(!petWeek.greet(today,17) && petWeek.greet(today-1,18));
+        tap(173,201);
+        assert(strcmp(lv_label_get_text(clockCaption),"下午好呀!"));
+        tap(173,201,650);
+        assert(page==PetDiary && petWeek.visits(today)==4);
+        frame("pet-diary");
+        puts("PASS diary: short and long touch, greeting, period dedup and day rollover");
+        return 0;
+    }
     if(aiDemo) {
         capture(Home,"ai-base");
         auto send=[](int state,uint32_t at) {
@@ -143,7 +170,59 @@ int main(int argc, char** argv) {
         send(1,t+11100);send(2,t+11200);refreshHome(t+11200,0);
         assert(pet_player::pose==pet_player::Listening);
         send(1,t+11300);refreshHome(t+11300,0);assert(pet_player::pose==pet_player::Idle);
-        puts("PASS AI cue: repeat, focus, reminder, reconnect, resume");
+        assert(workbench::eventCount==4);
+        hostMillis=t+11400;
+        auto job=[](unsigned state, const char *source) {
+            char msg[96];
+            snprintf(msg,sizeof(msg),"@QY1|32|61|48|824|56|%u|91|%s\n",state,source);
+            for (char c:std::string(msg)) workbench::feed(c,millis());
+            if (page==Home) refreshHome(millis(),0);
+            updateWorkbench();
+        };
+        job(3,"Build"); job(3,"Build");
+        assert(workbench::eventCount==5 && workbench::recent[1].state==2);
+        assert(pet_player::pose==pet_player::Speaking);
+        assert(!strcmp(lv_label_get_text(clockCaption),"电脑任务已结束"));
+        lv_refr_now(screen);frame("job-done");
+        job(4,"Render");
+        assert(pet_player::pose==pet_player::Thinking);
+        assert(!strcmp(lv_label_get_text(clockCaption),"电脑任务已中断"));
+        timer.configure(600000,false);timer.start(millis());
+        job(3,"Export");
+        assert(pet_player::pose==pet_player::Focus && timer.remaining==600000);
+        assert(!lv_obj_has_flag(pcDot,LV_OBJ_FLAG_HIDDEN));
+        job(0,"AI");
+        tap(294,288);assert(page==Workbench);
+        hostMillis+=7000;
+        updateWorkbench();assert(!workbench::online(millis()));
+        tap(158,24);assert(page==PcEvents && !workbench::unread);
+        assert(!strcmp(workbench::recent[0].source,"Export"));
+        hostMillis+=120000;
+        job(2,"Long task name 123456789");
+        assert(!workbench::unread && workbench::recent[1].state==3);
+        lv_refr_now(screen);frame("job-recent");
+        tap(268,25);
+        assert(page==Focus && timer.remaining==600000 && timer.active());
+        assert(lv_obj_has_flag(pcDot,LV_OBJ_FLAG_HIDDEN));
+        timer.reset();
+        tap(55,291);
+        auto policy=[](bool quiet) {
+            for (char c:std::string(quiet ? "@QF|1\n" : "@QF|0\n")) workbench::feed(c,millis());
+        };
+        policy(true);
+        job(3,"Build");
+        job(4,"Render");
+        assert(workbench::unread==2 && pet_player::pose==pet_player::Idle);
+        policy(false);job(0,"AI");
+        assert(pet_player::pose==pet_player::Listening);
+        assert(!strcmp(lv_label_get_text(clockCaption),"工作台有新动态"));
+        lv_refr_now(screen);frame("job-return");
+        hostMillis+=2400;
+        policy(false);job(0,"AI");
+        assert(pet_player::pose==pet_player::Idle);
+        policy(true);hostMillis+=7000;job(3,"Build");
+        assert(!workbench::quietNow(millis()) && pet_player::pose==pet_player::Speaking);
+        puts("PASS workbench: cues, focus, reminder, reconnect, recent events, quiet, recap and expiry");
         return 0;
     }
     if(weekDemo) {

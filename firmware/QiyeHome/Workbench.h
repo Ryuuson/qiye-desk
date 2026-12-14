@@ -10,12 +10,51 @@ struct Snapshot {
 };
 static Snapshot current{};
 static uint32_t received;
-// A repeated USB snapshot (including after a reconnect) is not a new request.
-static bool waitingCue;
-static uint32_t waitingSince;
-static bool showWaitingCue(uint32_t now, bool suppress) {
-    if (suppress || now-waitingSince >= 2200) waitingCue=false;
-    return waitingCue;
+// Keep only the latest status changes, even if the PC has gone idle or offline.
+struct Event {
+    uint32_t at;
+    unsigned state, seconds;
+    char source[25];
+};
+constexpr unsigned EventLimit = 5;
+static Event recent[EventLimit];
+static unsigned eventCount, unread;
+static bool cueActive, recap, quiet, deferred;
+static uint32_t cueSince, policyReceived;
+static bool quietNow(uint32_t now) {
+    return quiet && now - policyReceived < 6500;
+}
+static void setQuiet(bool value, uint32_t now) {
+    if (!quietNow(now)) deferred = false;
+    if (value) cueActive = false;
+    else if (deferred && unread) {
+        cueActive = recap = true;
+        cueSince = now;
+    }
+    if (!value) deferred = false;
+    quiet = value;
+    policyReceived = now;
+}
+static bool showCue(uint32_t now, bool suppress) {
+    if (suppress || now - cueSince >= 2200) cueActive = false;
+    return cueActive;
+}
+static void noteChange(const Snapshot &s, uint32_t now) {
+    // Repeated snapshots, including a USB reconnect, do not restart a cue.
+    if (s.state == current.state && !strcmp(s.source, current.source)) return;
+    if (s.state < 2) {
+        if (!recap) cueActive = false;
+        return;
+    }
+    recap = false;
+    cueSince = now;
+    cueActive = !quietNow(now);
+    if (!cueActive) deferred = true;
+    if (eventCount < EventLimit) ++eventCount;
+    if (unread < EventLimit) ++unread;
+    for (unsigned i = eventCount - 1; i > 0; --i) recent[i] = recent[i-1];
+    recent[0] = {now, s.state, s.seconds, {}};
+    strcpy(recent[0].source, s.source);
 }
 struct Weather {
     int temperature, humidity, code;
@@ -46,6 +85,10 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     used = 0;
     if (size == sizeof(line)) return false;
     line[size] = 0;
+    if (!strcmp(line,"@QF|0") || !strcmp(line,"@QF|1")) {
+        setQuiet(line[4]=='1', now);
+        return false;
+    }
     if (onPet && !strncmp(line, "@PET|", 5)) {
         onPet(line + 5);
         return false;
@@ -72,11 +115,7 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
                &s.cpu, &s.memory, &s.disk, &s.down, &s.up, &s.state, &s.seconds,
                s.source, &end) == 8 && end == (int)size && s.cpu <= 100 &&
         s.memory <= 100 && s.disk <= 100 && s.state <= 4) {
-        if (s.state != 2) waitingCue=false;
-        else if (current.state != 2 || strcmp(current.source,s.source)!=0) {
-            waitingCue=true;
-            waitingSince=now;
-        }
+        noteChange(s, now);
         current = s;
         received = now;
     }

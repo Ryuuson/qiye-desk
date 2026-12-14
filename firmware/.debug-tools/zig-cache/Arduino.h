@@ -12,7 +12,8 @@ struct String : std::string {
     long toInt() const { return std::atol(c_str()); }
     void toCharArray(char *dest,size_t n) const { snprintf(dest,n,"%s",c_str()); }
 };
-inline uint32_t millis() {return 50000;}
+static uint32_t hostMillis=50000;
+inline uint32_t millis() {return hostMillis;}
 tm *localtime_r(const time_t *v, tm *out) {return localtime_s(out,v)==0 ? out : nullptr;}
 struct { void println(const char*){} void printf(const char*, ...){} } Serial;
 struct Preferences {
