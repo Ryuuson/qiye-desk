@@ -28,7 +28,16 @@ __pycache__/
 node_modules/
 **/build/
 **/dist/
-/汇报/归档/
+/汇报/*
+!/汇报/栖页_工具箱演示.html
+/00_栖页组内交接.html
+/组内开发说明.txt
+/近期任务与界面规划.md
+/*.3mf
+/firmware/横屏界面.png
+/firmware/QiyeHome/DeskHome.h
+/team/pet/out/
+/team/motion/out/
 /firmware/汇报_*/
 /firmware/DeskHome.h
 /firmware/v0.3使用说明.md
@@ -74,18 +83,11 @@ node_modules/
 !/ESP32-S3-Touch-LCD-3.5B-Demo/Arduino/libraries/SensorLib/LICENSE
 !/ESP32-S3-Touch-LCD-3.5B-Demo/Arduino/libraries/SensorLib/library.properties
 
-# Hardware reference only. No fabrication outputs.
+# Share current assembly instructions and the print sheet only.
 /hardware/*
-!/hardware/*.md
 !/hardware/enclosure/
 /hardware/enclosure/*
-!/hardware/enclosure/*.md
-!/hardware/enclosure/横屏装配核对.svg
-!/hardware/expansion-v2/
-/hardware/expansion-v2/*
-!/hardware/expansion-v2/方案与BOM说明.md
-!/hardware/expansion-v2/QiyeBase_V2.epro2
-!/hardware/expansion-v2/BOM-*.csv
-/hardware/EDA配置说明.md
-/hardware/实施计划.md
-/hardware/enclosure/同类结构参考.md
+!/hardware/enclosure/当前设计说明.md
+!/hardware/enclosure/栖页-两款外壳-PLA送印/
+/hardware/enclosure/栖页-两款外壳-PLA送印/*
+!/hardware/enclosure/栖页-两款外壳-PLA送印/00_配色与打印要求.pdf

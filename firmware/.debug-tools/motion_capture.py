@@ -6,9 +6,6 @@ import sys
 import time
 
 ROOT = Path(__file__).resolve().parent
-sys.path.insert(0, str(ROOT / "esptool-py"))
-import serial
-from serial.tools.list_ports import comports
 
 data = ROOT / "motion.csv"
 stages = [("still",1500,5800), ("typing",7100,11800),
@@ -16,6 +13,10 @@ stages = [("still",1500,5800), ("typing",7100,11800),
 
 
 def capture(setting=None):
+    sys.path.insert(0, str(ROOT / "esptool-py"))
+    import serial
+    from serial.tools.list_ports import comports
+
     target = next((p.device for p in comports() if (p.vid,p.pid)==(0x303A,0x1001)
                    and (p.serial_number or "").lower()=="b8:1f:3f:d6:33:3c"),None)
     if not target:

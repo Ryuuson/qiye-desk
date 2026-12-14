@@ -1,6 +1,6 @@
 # 第五组协作
 
-第一次在 GitHub 仓库点 Code，复制 HTTPS 地址，用 GitHub Desktop 的 Clone repository 或 git clone 下载。已有项目的整合人直接使用原工作区。每次开始前查看 Issues，在对应任务下留言认领，避免两人重复实现。
+先看[分步执行文档](组内开发说明.md)。第一次在 GitHub 仓库点 Code，复制 HTTPS 地址，用 GitHub Desktop 的 Clone repository 或 git clone 下载。已有项目的整合人直接使用原工作区。每次开始前查看 Issues，在对应任务下留言认领，避免两人重复实现。
 
 1. 切到 main，点 Fetch origin，若有更新再点 Pull origin。
 2. 每个 Issue 一个分支和一个 PR，例如 `team/a1-scenes`、`team/b1-trace`。A 只改 `team/pet/`，B 只改 `team/motion/`。目录由组员新建。第二项需要第一项文件时，先等第一项合并，或从原分支继续并注明依赖。
@@ -16,6 +16,12 @@
 
 主板只有一块，模拟和数据回放可以并行。公用界面、主板烧录、固件发布由整合人协调。先从已有数据开始，新增采样另命名，勿覆盖 motion.csv。仓库不存 Wi-Fi 私人凭据、账号令牌、原始语音、聊天记录、构建缓存和整片镜像。
 
-## 从 Git 克隆后的环境差异
+## 交样和返工
 
-组内开发说明最初随 ZIP 发布。Git 仓库带项目源码和依赖库，不带 Windows 可执行文件、ESP32 工具链或 build 产物。仅看演示和做 Python 回放无需编译。需要构建时先安装 [Arduino CLI](https://arduino.github.io/arduino-cli/) 并加入 PATH，再按组内说明运行 setup-team.ps1 和 build.ps1。首次安装需联网。不要向 Git 提交生成的固件。
+- 截止日期与分工见[项目首页](README.md)。认领后先交一条能复查的样例，完整结果开 PR。若先交草稿，请在具备复现条件后点 Ready for review。
+- A2 和 B2 的要求在[执行单](组内开发说明.md)。说明依赖上一轮的哪个提交。如果从未合并的第一轮分支继续做，先把第二轮 PR 的目标设为第一轮分支，第一轮合并后改回 main，确认 Files changed 中只剩第二轮改动。
+- 复核发现问题时，在同一个分支更改并推送，回到原 PR 标注修复提交和复现方法。个人电脑的环境、临时输出和完整候选帧不提交。
+
+## 需要编译时
+
+组员完成 #1 至 #4 无需编译。整合人按[设备端构建步骤](firmware/README.md#重新编译)操作。Git 仓库保留编译所需库和模拟器源码，不附可执行文件、编译缓存或整片镜像。

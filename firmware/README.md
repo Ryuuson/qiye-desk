@@ -1,5 +1,9 @@
 # 栖页设备端
 
+[本周任务](../组内开发说明.md) · [源码入口](QiyeHome/README.md) · [重新编译](#重新编译)
+
+本页列出源码支持的功能。主板当前版本看启动日志。任务组员无需接设备，体感实验只运行带 replay 的命令。
+
 ## 近七天专注
 
 在「专注 → 完成记录 → 近七天」查看每日时长、累计分钟数和有专注记录的天数。图中橙色为今天。[查看模拟示例](近七天专注.png)
@@ -21,7 +25,7 @@
 
 ## 奶蛙桌面与天气
 
-12 月 14 日新增的[桌面信息与互动](奶蛙桌面.png)已随语音修订版烧录，桌面互动待实机体验。图中时间、任务和天气为 LVGL 模拟示例。应用文件为 2,848,928 字节。
+[桌面信息与互动](奶蛙桌面.png)使用 LVGL 模拟时间、任务和天气。
 
 双击[启动电脑助手](启动电脑助手.cmd)，通过 USB 同步杭州室外天气、气温和相对湿度。电脑每 15 分钟向 [Open-Meteo](https://open-meteo.com/) 请求一次固定的杭州坐标，不读取设备定位。参考[接口说明](https://open-meteo.com/en/docs)，数值为气象模型数据，不代表室内传感器实测。断网后最多保留 30 分钟，缺少数据时显示北京时间。运行 `python pc_companion.py monitor --no-weather` 可关闭天气请求。
 
@@ -37,9 +41,9 @@
 - **掷杯** 每次独立生成两片杯的朝向。浅色代表平面，橙色代表凸面。一平一凸为圣杯，双平为笑杯，双凸为阴杯。
 - **摇一摇** 横屏握住机身，留好 USB 线的余量，左右来回摇两下。首页时钟上方会显示「感应到了!」，宠物也会抬头。彩蛋页默认抽签，点过「掷杯」后摇动会再掷一次。拿起、平移一次或单纯转动不会直接触发。放稳后可再试，弹出提醒时暂停识别。
 
-体感参考微雪 3.5B [ESP-IDF 示例 02](../ESP32-S3-Touch-LCD-3.5B-Demo/ESP-IDF/02_qmi8658_example/components/esp_bsp/bsp_qmi8658.c)，使用随板 [SensorLib](../ESP32-S3-Touch-LCD-3.5B-Demo/Arduino/libraries/SensorLib/LICENSE)（MIT）的地址定义。串口显示 `[QMI8658] addr=6b accel=1 gyro=1` 表示两个传感器均已启用。识别横向加速度相对基线的四次交替变化，默认每次至少 0.45 g，反向间隔 65 至 310 毫秒。陀螺仪只辅助判断机身是否已经放稳。触发后至少间隔一秒，且平稳 320 毫秒才可再次触发。彩蛋页显示「体感未连接」或「体感读取失败」时仍可点按。
+体感基于微雪 3.5B 的 QMI8658，使用随板 [SensorLib](../ESP32-S3-Touch-LCD-3.5B-Demo/Arduino/libraries/SensorLib/LICENSE)（MIT）的地址定义。串口显示 `[QMI8658] addr=6b accel=1 gyro=1` 表示两个传感器均已启用。识别横向加速度相对基线的四次交替变化，默认每次至少 0.45 g，反向间隔 65 至 310 毫秒。陀螺仪只辅助判断机身是否已经放稳。触发后至少间隔一秒，且平稳 320 毫秒才可再次触发。彩蛋页显示「体感未连接」或「体感读取失败」时仍可点按。
 
-关闭其他串口程序并停在首页，在本目录运行 `python .debug-tools/motion_capture.py`。两分钟内点时钟上方的「点此开始校准」，按提示静置、打字、轻转和晃动。26 秒的原始读数保存在 `.debug-tools/motion.csv`，下一次成功采样会覆盖。加参数 `guided` 直接开始，`baseline` 只录六秒静置数据，`replay` 重算统计。采样本身不改设置。新版保存到独立的 `shake` 设置，不继承旧手势的阈值。用 `python .debug-tools/motion_capture.py set 450 30` 可恢复默认值，两项分别是横向触发阈值（千分之一 g）和判断放稳的角速度上限（度/秒）。
+在仓库根目录运行 `python firmware/.debug-tools/motion_capture.py replay` 复现原始记录。省略 replay 会进入设备采样并可能覆盖输入。整合人另采数据时先用 `python -m pip install pyserial==3.5` 安装串口库，再复制脚本到独立目录并使用新文件名。组员按[回放步骤](../组内开发说明.md#组员-b)交件。
 
 2026-12-14 采集的 1,306 组数据中有 1,299 组有效。新版固件回放时仅在左右晃动阶段第 22.201 秒触发一次，静置、打字及轻转均未触发。模拟单次平移和桌面振动也未触发。实机手感仍待确认。
 
@@ -57,7 +61,7 @@
 
 ![工作台等待处理与电脑离线，使用 LVGL 和示例数据](工作台.png)
 
-1. 按下方步骤更新应用，关闭烧录工具和串口监视器，保留 USB 数据线。无需连接设备热点或插 SD 卡。
+1. 确认主板已运行带工作台的固件，关闭烧录工具和串口监视器，保留 USB 数据线。无需连接设备热点或插 SD 卡。
 2. 双击 [启动电脑助手.cmd](启动电脑助手.cmd)，保持窗口打开。按 USB VID/PID 303A:1001 选择唯一串口。多块板或识别失败时在本目录运行 `python pc_companion.py monitor --port COM7`，替换实际端口。烧录前按 Ctrl+C 停止，拔线后需重新启动助手。
 3. 点「工作台」。每 2 秒刷新 CPU、内存、系统盘使用率及全机网络接口合计速率。停止程序约 6.5 秒后显示离线。电脑单独预览用 `python pc_companion.py preview`。
 4. 在本目录另开 PowerShell，逐行运行下面的命令，每步留出一次刷新。有任务时可点桌面顶部状态进入工作台。
@@ -79,9 +83,9 @@ python pc_companion.py status idle --source Build
 
 Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记会话哈希或手动标识、来源、状态及时间。USB 只发送负载、状态、秒数和来源。助手不保存或发送提示词、文件内容和工具参数，设备不能批准请求或操作电脑。
 
-## 480×320 横屏上板步骤
+## 横屏上板步骤
 
-已完成奶蛙动画传输与实机加载，数据分区保留。目标为 ESP32-S3-Touch-LCD-3.5B，16 MB 闪存、OPI PSRAM、DIO 40 MHz。[新版应用文件](build/QiyeHome.ino.bin) 约占 3 MiB 分区的 90.6%，已烧录并通过写入校验。
+仅供整合人在已有同分区固件的项目 3.5B 上使用。Git 克隆不包含已编译应用，先完成[重新编译](#重新编译)。4.2 寸设备只共用本次外壳打印安排。
 
 当前 128 GB TF 卡已安装[奶蛙动画](角色页面与TF资源说明.md)，无需重复拷贝。原角色备份为卡上的 `/qiye/old-2b672aeb`。更新角色前先关闭占用串口的电脑助手，在本目录运行 `python upload_pet.py` 可查询六种状态的帧数。无卡时使用内置角色。
 
@@ -90,10 +94,6 @@ Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记
 3. **检查触摸。** 从「助手 → 设置 → 触摸检查」进入，按圆点顺序点左上、右上、右下、左下、中心。屏幕应显示 5 / 5 和最后一次的坐标。中心约为 (240, 160)。这项操作只检查命中，不写校准值。
 4. **走一遍离线演示。** 从「任务 → 新增」输入 `demo`，分钟改为 1，保存后点该行的「开始」。切回桌面，确认剩余时间在变化。返回专注，暂停后回桌面点「继续」。正常到时后，检查任务已完成，完成记录增加一次。10 秒演示只检查界面，不计入正式累计。
 5. **试联网语音。** 按下节连接网络并校时，再说“一分钟后提醒我交报告”。检查任务和提醒时间，到点后确认响铃与关闭提示。云端不可用时可在任务编辑页点「1分」后保存，单独验证本地提醒。
-
-![横屏固件的桌面、任务、专注与助手](横屏界面.png)
-
-图中使用电脑上的 LVGL 9.2.2、项目实际字库与角色资源。时间、任务、网络和音频状态为演示数据。面板刷新速度、触摸精度和音频效果以实机为准。
 
 ## 使用 AI 助手
 
@@ -117,53 +117,17 @@ Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记
 
 编辑已有任务时请说完整名称，重名时在列表里选。语音支持相对提醒时间，指定日期和时刻可在任务编辑页填写。
 
-对话协议和激活复用 [Xiaozhi Arduino](https://github.com/coloz/xiaozhi-arduino/tree/23526e5e02f432ef92a3b3fc95dad5b51288ecac)。工程仍使用原有的 ES8311 和 I²S 驱动。重建开发环境时运行 `python firmware/install_voice_libs.py` 恢复固定版本的语音库，已有固件直接烧录即可。
-
-日常更新时，用 USB 数据线连接栖页主板，再双击本目录的 `烧录固件.cmd`。脚本会核对主板、写入已编译的 `build/QiyeHome.ino.bin`、校验并重启。它仅更新 `0x10000` 的应用分区，板上的任务和设置会保留。下面的完整镜像方式适用于首次安装或需要重新建立分区的情况。
-
-## 旧版本记录
-
-`交互实验预览.html`、`preview-companion` 和 `v0.3使用说明.md` 保留早期界面与功能记录。
-
-2026-11-15 完成本轮固件：六页中文界面（首页 / 待办 / 专注 / 完成记录 / 月历 / 设置）、跨页面计时、待办勾选、完成记录、亮度与深浅色设置，数据以单 Blob 存入 NVS。旧的单页首页 `DeskHome.h` 保留供对照，当前入口使用 `ExperimentUI.h`。
-
-### 早期整片安装记录（会清空数据）
-
-文件为 `build/QiyeHome.ino.merged.bin`，地址 `0x0`，16 MB 合并镜像。重新烧录会清空板载 NVS 保存数据。
-
-**必须用 DIO 40 MHz 烧录**。2026-11-16 实测：用 `--flash_mode qio --flash_freq 80m` 烧同一镜像会卡在 ROM 阶段被看门狗反复重启（串口反复打印 `rst:0x7 (TG0WDT_SYS_RST)`），屏幕停在上一版画面不刷新。换 DIO 40 MHz 后一次点亮。
-
-```powershell
-# 串口和文件路径按实际替换
-esptool.exe --chip esp32s3 -p COM5 -b 460800 write_flash `
-  --flash_mode dio --flash_freq 40m --flash_size 16MB `
-  0x0 build\QiyeHome.ino.merged.bin
-```
-
-用 Arduino IDE 直接上传时，Flash Mode 选 DIO、Flash Frequency 选 40MHz。
-
-早期 v0.2 应用为 1,269,314 字节，占 3 MiB 应用分区约 40%。
-
-## 早期 v0.2 验证记录（非当前音频版）
-
-- 已完成：编译通过；镜像一致性核对；浏览器预览 12 项自动检查通过；**实机点亮确认**（2026-11-16 00:05，中文六页界面正常显示，触摸点按有效，串口输出 `V9.2.2` 与 `[QIYE] experiment v0.2 ready`、`Setup done`）。
-- 待验证：PWM 背光 15–100%、勾选/记录/主题的掉电恢复（现场各做一次）。
-- 未开展：语音、天气、Wi-Fi 配网。
+对话协议和激活复用 [Xiaozhi Arduino](https://github.com/coloz/xiaozhi-arduino/tree/23526e5e02f432ef92a3b3fc95dad5b51288ecac)。工程仍使用原有的 ES8311 和 I²S 驱动。仓库已带语音库。缺失时可从根目录运行 `python firmware/install_voice_libs.py` 恢复固定版本。
 
 ## 重新编译
 
-在课程项目根目录运行：
+组员做动画与数据回放无需编译。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\firmware\build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\setup-team.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\build.ps1
 ```
 
-依赖放在本目录的 `.debug-tools` 中，脚本会自动引用，并用临时盘符绕开中文路径。
+后续只运行第二行。脚本按 ESP32-S3、16 MB Flash、OPI PSRAM、DIO 40 MHz 和 3 MiB 应用分区编译，生成 `firmware/build/QiyeHome.ino.bin`。构建不会自动烧录。先记录当前能恢复的应用版本，仅由整合人按[横屏上板步骤](#横屏上板步骤)更新指定 3.5B。板子不同或分区未知时不要使用此烧录脚本。
 
-## 文件
-
-- `QiyeHome/QiyeHome.ino`：显示、触摸与 LVGL 9 初始化，随后调用 `desk_home::begin()`。
-- `QiyeHome/ExperimentUI.h`：横屏界面、触摸检查与事件处理。
-- `QiyeHome/ExperimentState.h`：计时状态机与保存数据结构。
-- `QiyeHome/qiye_cn.c`、`qiye_digits.c`：中文字模与大号数字字模。
-- [设备端工程说明](QiyeHome/README.md) 收录源码入口和早期实机记录。
+[源码入口](QiyeHome/README.md) · [局域网识别](语音识别试用.md) · [角色资源](角色页面与TF资源说明.md) · [回到分步执行文档](../组内开发说明.md)
