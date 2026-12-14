@@ -1,0 +1,18 @@
+{
+  "version": "1.0",
+  "name": "栖页示例",
+  "theme": {
+    "background": "#F6F4F0",
+    "foreground": "#242424",
+    "accent": "#E86C28"
+  },
+  "wallpaper": "images/demo.png",
+  "gallery": [
+    "images/demo.png"
+  ],
+  "pet": null,
+  "toolbox": {
+    "meals": [],
+    "slips": []
+  }
+}

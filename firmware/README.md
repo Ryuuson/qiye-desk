@@ -2,7 +2,7 @@
 
 [本周任务](../组内开发说明.md) · [源码入口](QiyeHome/README.md) · [重新编译](#重新编译)
 
-本页列出源码支持的功能。主板当前版本看启动日志。任务包和电脑程序跟踪可在电脑独立开发。
+本页列出源码支持的功能。主板当前版本看启动日志。资源管理中心和环境感知引擎可在电脑独立开发。
 
 ## 空档计划
 
@@ -129,7 +129,7 @@ Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记
 
 ## 重新编译
 
-组员开发手机组件与电脑跟踪工具无需编译固件。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
+组员开发资源中心与环境引擎无需编译固件。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\firmware\setup-team.ps1

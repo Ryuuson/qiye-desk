@@ -1,23 +1,17 @@
 # 栖页 QIYE · 第五组
 
-**12 月 21 日（周一）交付。** 这周把三件事接起来。手机一次加入一组待办，桌面屏按空余时间排出任务，电脑程序结束时从桌面屏看到结果。
+**12 月 21 日交付。** 栖页采用设备与电脑协作的架构。ESP32-S3 负责本地交互和离线功能，电脑端负责环境感知、资源管理和 Agent 服务。本周优先完成下列两个独立模块。
 
-## 先从自己的任务开始
+## 组员从这里开工
 
-1. 打开[分步执行文档](组内开发说明.md)，按分工认领第一项，从最新 main 建分支。两位组员都能在电脑上独立开发。
-2. 12 月 16 日交可操作的第一版，18 日交可接入的版本。提交方式见[协作步骤](CONTRIBUTING.md)。整合人负责设备端开发、合并和实机验收。
-
-| 负责人 | 12 月 16 日 | 12 月 18 日 | 代码范围 |
+| 负责人 | 今天第一步 | 12/16 第一轮 | 12/18 第二轮 |
 | --- | --- | --- | --- |
-| [组员 A](组内开发说明.md#组员-a) | [#1 手机任务包选择与编辑](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 一键加入待办、断点重试](https://github.com/Ryuuson/qiye-desk/issues/2) | `team/kits/` |
-| [组员 B](组内开发说明.md#组员-b) | [#3 跟踪电脑程序运行状态](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 失败反馈与耗时对比](https://github.com/Ryuuson/qiye-desk/issues/4) | `team/jobs/` |
-| [整合人](组内开发说明.md#整合人) | 设备空档计划、接入两个模块 | [#5 完成与失败提示、串起演示](https://github.com/Ryuuson/qiye-desk/issues/5) | 3.5B 固件和电脑助手 |
+| A · 资源管理中心 | [生成 A 的 AI 任务文本](组内开发说明.md#组员-a) | [#1 裁剪、相册、主题、预览和最小资源包](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 导入导出、角色与自定义内容](https://github.com/Ryuuson/qiye-desk/issues/2) |
+| B · 环境感知引擎 | [生成 B 的 AI 任务文本](组内开发说明.md#组员-b) | [#3 前台应用、空闲、全屏和场景分类](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、活动统计和事件去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
 
-## 今天可运行的新增功能
+先读[分步执行单](组内开发说明.md)，按 [A 的任务](modules/resource_center/TASKS.md) 或 [B 的任务](modules/context_engine/TASKS.md) 开工。每人一个分支和一个 PR。两人均可离线开发，无需主板和模型密钥。
 
-**任务 → 空档计划。** 选择 20 分钟，设备会在 18、5、15 分钟三件待办中挑出 5 + 15 分钟。第一项结束后可按剩余预算重排。下图来自 LVGL 模拟器。[操作和算法](firmware/README.md#空档计划)
-
-![20 分钟计划的模拟器画面](firmware/空档计划.png)
+[公共接口与本地自测](modules/contracts/README.md) · [提交方式](CONTRIBUTING.md) · [整合人开发和验收表 #5](https://github.com/Ryuuson/qiye-desk/issues/5)
 
 ## 已有成果
 
