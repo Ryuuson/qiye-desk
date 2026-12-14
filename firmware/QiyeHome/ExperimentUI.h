@@ -26,7 +26,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album, Facts };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -339,15 +339,17 @@ static void recordFocus(const qiye::FocusTimer &session) {
     if (storageOK) storageOK = preferences.putBytes("focusWeek", &focusWeek, sizeof(focusWeek)) == sizeof(focusWeek);
 }
 // The desktop helper receives counters only, never task text or diary entries.
-static void formatSummary(char (&frame)[128]) {
+static void formatSummary(char (&frame)[192]) {
     const time_t now = time(nullptr);
     const unsigned day = board_clock::validEpoch(now) ? localDay(now) : 0;
     unsigned pending = 0;
     for (unsigned i=0; i<tasks.count; ++i) pending += !tasks.items[i].done;
-    snprintf(frame,sizeof(frame),"@QM1|%u|%u|%u|%u|%u|%u|%u|%u|%u|%u",
+    int used=snprintf(frame,sizeof(frame),"@QM2|%u|%u|%u|%u|%u|%u|%u|%u|%u|%u",
         day,unsigned(memory.days),memory.consecutive(now),memory.energy(now),
         unsigned(memory.sessions),unsigned(memory.focusSeconds),unsigned(focusWeek.secondsOn(day)),
         pending,unsigned(timer.state),timer.active() ? unsigned((timer.remaining+999)/1000) : 0);
+    for (unsigned i=6;i>0;--i)
+        used+=snprintf(frame+used,sizeof(frame)-used,"|%u",day ? unsigned(focusWeek.secondsOn(day-i)) : 0);
 }
 static void advance() {
     if (timer.tick(millis())) {
@@ -1299,6 +1301,7 @@ static void previewPet(lv_event_t *event) {
     if (phase!=voice_audio::Phase::Recording && phase!=voice_audio::Phase::Playing &&
         phase!=voice_audio::Phase::Recognizing) demoExpression(event);
 }
+#include "FactsView.h"
 static void updateVoice() {
     if (page!=Assistant || !voiceTitle) return;
     using voice_audio::Phase;
@@ -1355,6 +1358,12 @@ static void updateVoice() {
     } else if (audio.speech==SpeechResult::Recognized) {
         title=voiceTaskStatus[0] ? "语音任务" : "刚才说的是";
         shownHint=voiceTaskStatus[0] ? voiceTaskStatus : audio.transcript;
+        auto query=audio.fact;
+        if (query!=Fact::None) {
+            title=topics[(int)query].label;
+            readFact(query,hint);
+            shownHint=hint;
+        }
     } else if (audio.speech==SpeechResult::NoSpeech) {
         title="没听清，再试一次。";
         snprintf(hint,sizeof(hint),"可以先重放上一段");
@@ -1377,9 +1386,11 @@ static void updateVoice() {
     const char *modeAction = configured ? "局域网识别" : "本地录音";
     updateLabel(modeLabel, modeAction);
     if (busy) {
+        lv_obj_add_state(factsShortcut, LV_STATE_DISABLED);
         lv_obj_add_state(cloudModeButton, LV_STATE_DISABLED);
         lv_obj_add_state(localModeButton, LV_STATE_DISABLED);
     } else {
+        lv_obj_remove_state(factsShortcut, LV_STATE_DISABLED);
         lv_obj_remove_state(cloudModeButton, LV_STATE_DISABLED);
         lv_obj_remove_state(localModeButton, LV_STATE_DISABLED);
     }
@@ -1404,13 +1415,14 @@ static void assistantPage() {
     expressionStep = -1;
     displayedVoicePhase = -1;
     text(body, "助手", 16, 14, 150, &qiye_heading);
+    factsShortcut=button("查数据",89,7,82,44,navigate,Facts);
     auto help = button("用法", 304, 7, 72, 44, [](lv_event_t *) {
         auto box = lv_msgbox_create(nullptr);
         lv_obj_set_width(box, 440);
         lv_obj_set_style_bg_color(box, lv_color_hex(paper), 0);
         lv_obj_set_style_text_font(box, &qiye_cn, 0);
         lv_msgbox_add_title(box, "语音任务");
-        lv_msgbox_add_text(box, "新增任务交报告\n一分钟后提醒我交报告\n把交报告改名为提交报告\n把交报告的提醒改到十分钟后\n完成任务交报告\n删除任务交报告");
+        lv_msgbox_add_text(box, "查一下今日专注 / 查一下电脑负载\n还有几个待办 / 奶蛙心情怎么样\n新增任务交报告\n一分钟后提醒我交报告\n把交报告改名为提交报告\n把交报告的提醒改到十分钟后\n完成任务交报告 / 删除任务交报告");
         auto close = lv_msgbox_add_footer_button(box, "知道了");
         styleButton(close, ButtonTone::Primary);
         colorText(lv_obj_get_child(close, 0), onAccent);
@@ -1806,7 +1818,7 @@ static void render() {
     lv_obj_set_style_pad_all(body, 0, 0);
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
-                            page == PcEvents || page == PetDiary || page == PetProfile || page == Album;
+                            page == PcEvents || page == PetDiary || page == PetProfile || page == Album || page == Facts;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1833,6 +1845,7 @@ static void render() {
         case PetDiary: petDiaryPage(); break;
         case PetProfile: petProfilePage(); break;
         case Album: albumPage(); break;
+        case Facts: factsPage(); break;
         case Fortune: fortunePage(); break;
         case Toolbox: toolboxPage(); break;
         case ToolPlay: toolPlayPage(); break;
@@ -2075,6 +2088,7 @@ static void tick(lv_timer_t *) {
     if (page == Fortune) updateFortune(millis());
     if (page == ToolPlay) updateTool(millis());
     if (page == Album) updateAlbum(millis());
+    if (page == Facts) updateFacts();
     if (page==Home) refreshHome(millis(),lv_display_get_inactive_time(nullptr));
     else workbench::showCue(millis(),true);
     updateWorkbench();
@@ -2281,7 +2295,7 @@ inline void poll() {
     }
     if (workbench::summaryRequested) {
         workbench::summaryRequested = false;
-        char frame[128];
+        char frame[192];
         formatSummary(frame);
         Serial.println(frame);
     }

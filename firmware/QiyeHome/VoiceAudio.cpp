@@ -251,6 +251,7 @@ static void cloudTurn(uint32_t bytes) {
     lastVolume = -1;
     voice_chat::Output output;
     qiye::VoiceTask task;
+    qiye::Fact query=qiye::Fact::None;
     output.canceled = [] { return snapshot().canceled; };
     output.caption = [](const char *text) {
         portENTER_CRITICAL(&stateLock);
@@ -265,8 +266,11 @@ static void cloudTurn(uint32_t bytes) {
         portEXIT_CRITICAL(&stateLock);
     };
     output.heard = [&](const char *text) {
-        if (strlen(text) < TranscriptCapacity) task = qiye::parseVoiceTask(text);
-        return task.action != qiye::VoiceTaskAction::None;
+        if (strlen(text) >= TranscriptCapacity) return false;
+        task = qiye::parseVoiceTask(text);
+        if (task.action != qiye::VoiceTaskAction::None) return true;
+        query=qiye::parseVoiceFact(text);
+        return query!=qiye::Fact::None;
     };
     output.play = [](const int16_t *mono, size_t frames) {
         int level = volume();
@@ -303,6 +307,7 @@ static void cloudTurn(uint32_t bytes) {
     if (!state.canceled) {
         state.speech = result;
         if (result == SpeechResult::Recognized) {
+            state.fact = query;
             unreadTask = task;
             recognitionEpoch = 0;
         }
@@ -346,9 +351,12 @@ static void worker(void *) {
                     voice_gateway::transcribe(host, clip, captured.bytes, transcript, gatewayEpoch);
                 const auto task = recognized == SpeechResult::Recognized ?
                     qiye::parseVoiceTask(transcript) : qiye::VoiceTask{};
+                const auto query = recognized == SpeechResult::Recognized &&
+                    task.action == qiye::VoiceTaskAction::None ? qiye::parseVoiceFact(transcript) : qiye::Fact::None;
                 portENTER_CRITICAL(&stateLock);
                 if (!state.canceled) {
                     state.speech = recognized;
+                    state.fact = query;
                     memcpy(state.transcript, transcript, sizeof(transcript));
                     if (task.action != qiye::VoiceTaskAction::None) {
                         unreadTask = task;

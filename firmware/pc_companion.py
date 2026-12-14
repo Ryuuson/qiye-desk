@@ -30,12 +30,15 @@ def database():
 
 
 def receive_summary(db, line):
-    if not line.startswith(b"@QM1|"):
+    if not line.startswith((b"@QM1|", b"@QM2|")):
         return
     fields = ("day", "days", "streak", "energy", "sessions", "total", "today", "pending", "timer", "remaining")
     values = line.strip().split(b"|")[1:]
-    if len(values) == len(fields) and all(value.isdigit() for value in values):
+    weekly = line.startswith(b"@QM2|")
+    if len(values) == len(fields) + (6 if weekly else 0) and all(value.isdigit() for value in values):
         data = dict(zip(fields, map(int, values)))
+        if weekly:
+            data["week"] = list(map(int, values[-6:])) + [data["today"]]
         db.execute("INSERT OR REPLACE INTO device VALUES (1,?,?)", (time.time(), json.dumps(data)))
 
 

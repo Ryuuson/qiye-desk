@@ -2,8 +2,10 @@
 import argparse
 import json
 import os
+import re
 import sys
 import time
+from datetime import date, timedelta
 from urllib.request import Request, urlopen
 
 import pc_companion as pc
@@ -34,6 +36,39 @@ def get_focus_stats(data):
 
 def get_tasks(data):
     return f'屏幕上还有 {data["pending"]} 件待办。' if data["pending"] else "屏幕上的待办已清空。"
+
+
+def get_focus_week(data):
+    if not data["day"]:
+        return "设备还没校时，暂时无法统计近七天。"
+    if "week" not in data:
+        return "当前设备只上报了今天的专注记录。"
+    week = data["week"]
+    if not sum(week):
+        return "近七天还没有专注记录。"
+    start = date(1970, 1, 1) + timedelta(days=data["day"] - 6)
+    best = start + timedelta(days=week.index(max(week)))
+    days = sum(value > 0 for value in week)
+    return (f"近七天有 {days} 天专注，合计 {duration(sum(week))}。"
+            f"{best.month} 月 {best.day} 日最长，{duration(max(week))}。"
+            f"昨天 {duration(week[-2])}，今天已记录 {duration(week[-1])}。")
+
+
+def briefing(data, db):
+    lines = [get_tasks(data)]
+    if data["day"]:
+        lines.append(f'今天已记录专注 {duration(data["today"])}。')
+    state, elapsed, source = pc.task(db)
+    if state == 2:
+        lines.append(f"{source} 正在等你处理。")
+    elif data["timer"] in (1, 2):
+        phase = "已暂停" if data["timer"] == 2 else "正在专注"
+        lines.append(f'{phase}，本轮还剩 {duration(data["remaining"])}。')
+    elif state:
+        label = {1: "运行中", 3: "已结束", 4: "已中断"}[state]
+        lines.append(f"{source} {label}，用时 {duration(elapsed)}。")
+    lines.append(get_pet_status(data))
+    return "\n".join(lines)
 
 
 def get_job_status(db):
@@ -71,17 +106,24 @@ def get_pc_status():
 
 # Name, description, local keywords. Only these read-only tools can be dispatched.
 TOOLS = {
+    "get_briefing": ("合并查看今日待办、专注、电脑任务和陪伴状态", ("今日简报", "今天的简报", "今日概览", "今天的情况", "桌面简报", "今天怎么样")),
+    "get_focus_week": ("近七天专注统计和昨天、今天的时长对比", ("近七天", "近7天", "最近七天", "最近一周", "专注趋势", "昨天专注", "昨天学了")),
     "get_weather": ("杭州此刻的室外天气、气温和湿度", ("天气", "气温", "湿度", "下雨", "带伞")),
-    "get_pc_status": ("电脑 CPU、内存和系统盘占用率", ("cpu", "内存", "占用", "系统盘", "电脑忙", "电脑状态")),
+    "get_pc_status": ("电脑 CPU、内存和系统盘占用率", ("cpu", "内存", "占用", "系统盘", "电脑忙", "电脑现在忙", "电脑状态", "电脑负载")),
     "get_job_status": ("电脑工作台上报的任务状态和用时", ("工作台", "程序", "编译", "电脑任务", "运行完", "跑完")),
     "get_focus_stats": ("今日专注、剩余计时和累计专注", ("专注", "计时", "学习", "番茄", "学了")),
     "get_tasks": ("屏幕上未完成的待办数量", ("待办", "任务", "要做", "没做")),
     "get_pet_status": ("奶蛙的当前心情、相伴天数与连续见面天数", ("奶蛙", "宠物", "心情", "见面", "陪伴", "相伴")),
 }
-DEVICE_TOOLS = {"get_pet_status": get_pet_status, "get_focus_stats": get_focus_stats, "get_tasks": get_tasks}
+DEVICE_TOOLS = {"get_pet_status": get_pet_status, "get_focus_stats": get_focus_stats,
+                "get_focus_week": get_focus_week, "get_tasks": get_tasks}
 
 
 def local_choice(question):
+    if any(word in question for word in TOOLS["get_weather"][1]):
+        return "get_weather"
+    if "昨天" in question and ("专注" in question or "学习" in question):
+        return "get_focus_week"
     return next((name for name, (_, words) in TOOLS.items()
                  if any(word in question.lower() for word in words)), None)
 
@@ -109,28 +151,36 @@ def model_choice(question):
 
 
 def answer(question, db, use_model=False):
-    name = None
     if use_model:
         try:
             name = model_choice(question)
         except (OSError, KeyError, ValueError, IndexError, TypeError):
             print("模型服务不可用，已改用本地匹配。", file=sys.stderr)
-    name = name or local_choice(question)
-    if name in DEVICE_TOOLS:
+            name = local_choice(question)
+    else:
+        name = local_choice(question)
+    if name in DEVICE_TOOLS or name == "get_briefing":
         row = db.execute("SELECT received,summary FROM device WHERE id=1").fetchone()
         if not row or time.time() - row[0] > 10:
             return "未收到近期设备数据。请连接屏幕并启动电脑助手。"
-        return DEVICE_TOOLS[name](json.loads(row[1]))
+        data = json.loads(row[1])
+        return briefing(data, db) if name == "get_briefing" else DEVICE_TOOLS[name](data)
     if name == "get_job_status":
         return get_job_status(db)
     if name == "get_pc_status":
         return get_pc_status()
     if name == "get_weather":
+        if any(word in question for word in ("昨天", "明天", "后天", "预报", "下周", "未来", "一周", "七天", "周末")):
+            return "目前只接入了杭州实况天气，无法查询历史或预报。"
+        location = re.split(r"天气|气温|湿度|下雨|带伞", question)[0]
+        location = re.sub(r"请问|帮我|告诉我|查一下|查询|看看|今天|今日|现在|当前|此刻|实时|室外|出门|我|想知道|要不要|需要|会不会|会|要|的|[，,。？?\s]", "", location)
+        if location not in ("", "杭州", "杭州市"):
+            return "当前只接入了杭州的室外天气。可以问「杭州现在天气怎么样」。"
         try:
             return get_weather()
         except (OSError, ValueError, KeyError, TypeError):
             return "暂时查不到杭州当前天气。"
-    return "可以问我奶蛙心情、专注时间、待办数量、电脑占用、工作台任务或杭州当前天气。"
+    return "可以问我今日简报、近七天专注、奶蛙心情、专注时间、待办数量、电脑占用、工作台任务或杭州当前天气。"
 
 
 def main():
@@ -143,7 +193,7 @@ def main():
         print(answer(args.question, db, args.model))
         return
     print("栖页问答    输入问题，按回车查询。直接回车退出。")
-    print("今天专注了多久？  奶蛙心情怎么样？  还有几件待办？  电脑忙吗？")
+    print("今日简报  近七天专注  奶蛙心情怎么样？  还有几件待办？  电脑忙吗？")
     while question := input("› ").strip():
         print(answer(question, db, args.model))
 

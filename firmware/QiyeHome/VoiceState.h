@@ -1,5 +1,6 @@
 #pragma once
 #include <stdint.h>
+#include "VoiceFact.h"
 
 namespace voice_audio {
 enum class Phase { Unavailable, Ready, Recording, Recognizing, Playing, TooShort, Error };
@@ -25,6 +26,7 @@ struct State {
     uint32_t bytes = 0;
     uint16_t peak = 0;
     SpeechResult speech = SpeechResult::None;
+    qiye::Fact fact = qiye::Fact::None;
     char transcript[TranscriptCapacity] = {};
     char chatText[220] = {};
     bool chatTurn = false;
@@ -45,6 +47,7 @@ struct State {
         bytes = 0;
         peak = 0;
         speech = SpeechResult::None;
+        fact = qiye::Fact::None;
         transcript[0] = '\0';
         chatText[0] = '\0';
         chatTurn = false;

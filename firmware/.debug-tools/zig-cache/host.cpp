@@ -119,6 +119,36 @@ int main(int argc, char** argv) {
         puts("PASS gap: best fit, duration switch, active timer, completion, replan, empty and tie");
         return 0;
     }
+    if(argc==2 && !strcmp(argv[1],"facts")) {
+        voice_audio::audio.speech=voice_audio::SpeechResult::Recognized;
+        strcpy(voice_audio::audio.transcript,"还有几个待办");
+        voice_audio::audio.fact=qiye::parseVoiceFact(voice_audio::audio.transcript);
+        assert(qiye::parseVoiceFact("请帮我查一下，杭 州 天 气。")==Fact::Weather);
+        assert(qiye::parseVoiceFact("明天上海天气怎么样")==Fact::None);
+        assert(qiye::parseVoiceFact("添加任务查杭州天气")==Fact::None);
+        capture(Assistant,"facts-voice");
+        assert(strstr(lv_label_get_text(voiceHint),"3 件待办"));
+        tap(126,28);
+        assert(page==Facts);
+        tap(230,218);
+        assert(topic==Fact::Tasks);
+        frame("facts-tasks");
+        tap(412,282);
+        assert(strstr(lv_label_get_text(factResult),"暂无杭州天气"));
+        auto feed=[](const char *msg){
+            for (char c:std::string(msg)) workbench::feed(c,millis());
+        };
+        feed("@HZ|14|73|3\n");
+        updateFacts();
+        assert(strstr(lv_label_get_text(factResult),"14°C"));
+        feed("@QY1|9|52|45|30|1|2|48|Build\n");
+        tap(226,278);
+        assert(strstr(lv_label_get_text(factResult),"等待处理"));
+        tap(361,138);
+        assert(page==Workbench);
+        puts("PASS facts: recognition, local data, weather, PC event, details");
+        return 0;
+    }
     if(argc==2 && !strcmp(argv[1],"album")) {
         desk_pack::load("zig-cache/album-test.qyp");
         assert(desk_pack::info.count==2 && desk_pack::current==1);
@@ -183,7 +213,7 @@ int main(int argc, char** argv) {
         frame("pet-diary");
         tap(382,290);assert(page==PetProfile);
         frame("pet-profile");
-        char frameText[128];formatSummary(frameText);
+        char frameText[192];formatSummary(frameText);
         puts(frameText);
         puts("PASS diary: short/long touch, TF replay, streak, mood, focus and profile");
         return 0;
