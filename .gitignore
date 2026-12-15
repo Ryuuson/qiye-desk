@@ -53,6 +53,7 @@ node_modules/
 # Keep only the simulator, recorded baselines and build dependencies.
 /firmware/.debug-tools/*
 !/firmware/.debug-tools/test-*.cpp
+!/firmware/.debug-tools/test-voice-agent.py
 !/firmware/.debug-tools/motion_capture.py
 !/firmware/.debug-tools/motion.csv
 !/firmware/.debug-tools/motion-idle.csv

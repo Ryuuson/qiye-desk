@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "AgentCommand.h"
+#include "VoiceBridge.h"
 
 namespace workbench {
 struct Snapshot {
@@ -100,6 +101,10 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     used = 0;
     if (size == sizeof(line)) return false;
     line[size] = 0;
+    if (!strncmp(line,"@QV",3) && size>=4) {
+        voice_bridge::feed(line,now);
+        return false;
+    }
     if (!strncmp(line, "@QA|", 4)) {
         qiye::AgentCommand command;
         if (!pendingCommand.id && command.parse(line)) pendingCommand = command;

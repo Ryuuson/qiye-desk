@@ -16,6 +16,7 @@ static TaskHandle_t workerTask = nullptr;
 static portMUX_TYPE stateLock = portMUX_INITIALIZER_UNLOCKED;
 static State state;
 static qiye::VoiceTask unreadTask;
+static bool agentTurn;
 static uint64_t recognitionEpoch = 0;
 static uint8_t playbackVolume = 50;
 uint8_t volume() {
@@ -70,13 +71,35 @@ static void fail(Fault fault) {
     Serial.printf("[VOICE] error=%d\n", static_cast<int>(fault));
 }
 
-bool press(bool chat) {
+bool press(bool chat, bool agent) {
     portENTER_CRITICAL(&stateLock);
     const bool accepted = state.press();
-    if (accepted) state.chatTurn = chat;
+    if (accepted) { state.chatTurn = chat; agentTurn = agent; }
     portEXIT_CRITICAL(&stateLock);
     if (accepted && workerTask) xTaskNotifyGive(workerTask);
     return accepted;
+}
+
+bool reply(const uint8_t *mono, unsigned samples) {
+    if (!clip || samples<2000 || samples>80000) return false;
+    portENTER_CRITICAL(&stateLock);
+    const bool available=!state.working && state.phase==Phase::Ready;
+    if (available) state.working=true;
+    portEXIT_CRITICAL(&stateLock);
+    if (!available) return false;
+    // 8 kHz unsigned mono to the codec's 16 kHz signed stereo stream.
+    auto out=reinterpret_cast<int16_t*>(clip);
+    for (unsigned i=0;i<samples;++i) {
+        const int16_t v=(int(mono[i])-128)*256;
+        for (unsigned j=0;j<4;++j) *out++=v;
+    }
+    portENTER_CRITICAL(&stateLock);
+    state.bytes=samples*8;
+    state.working=false;
+    const bool queued=state.replay();
+    portEXIT_CRITICAL(&stateLock);
+    if (queued) xTaskNotifyGive(workerTask);
+    return queued;
 }
 
 void release() {
@@ -266,6 +289,12 @@ static void cloudTurn(uint32_t bytes) {
         portEXIT_CRITICAL(&stateLock);
     };
     output.heard = [&](const char *text) {
+        if (agentTurn) {
+            portENTER_CRITICAL(&stateLock);
+            if (*text && strlen(text)<TranscriptCapacity) strcpy(state.transcript,text);
+            portEXIT_CRITICAL(&stateLock);
+            return true;
+        }
         if (strlen(text) >= TranscriptCapacity) return false;
         task = qiye::parseVoiceTask(text);
         if (task.action != qiye::VoiceTaskAction::None) return true;
@@ -349,9 +378,9 @@ static void worker(void *) {
                 uint64_t gatewayEpoch = 0;
                 const auto recognized = captured.canceled ? SpeechResult::None :
                     voice_gateway::transcribe(host, clip, captured.bytes, transcript, gatewayEpoch);
-                const auto task = recognized == SpeechResult::Recognized ?
+                const auto task = !agentTurn && recognized == SpeechResult::Recognized ?
                     qiye::parseVoiceTask(transcript) : qiye::VoiceTask{};
-                const auto query = recognized == SpeechResult::Recognized &&
+                const auto query = !agentTurn && recognized == SpeechResult::Recognized &&
                     task.action == qiye::VoiceTaskAction::None ? qiye::parseVoiceFact(transcript) : qiye::Fact::None;
                 portENTER_CRITICAL(&stateLock);
                 if (!state.canceled) {

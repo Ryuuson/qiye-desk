@@ -6,7 +6,8 @@ namespace voice_audio {
 enum class ReminderOutput { Available, Muted, Unavailable };
 bool begin();
 State snapshot();
-bool press(bool chat = false);
+bool press(bool chat = false, bool agent = false);
+bool reply(const uint8_t *mono, unsigned samples);
 void release();
 void cancel();
 bool replay();

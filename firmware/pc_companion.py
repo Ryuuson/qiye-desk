@@ -324,7 +324,7 @@ class ContextReader:
         return self.policy + (b"@QR|30\n" if rest else b"")
 
 
-def monitor(db, port, weather=True, context_stdin=False):
+def monitor(db, port, weather=True, context_stdin=False, voice=None):
     sys.path.extend(str(TOOLS / d) for d in ("pc-libs", "esptool-py"))
     import psutil
     import serial
@@ -355,7 +355,16 @@ def monitor(db, port, weather=True, context_stdin=False):
         while True:
             if port and weather and request is None and time.monotonic() >= next_update:
                 request = pool.submit(weather_data)
-            cpu = round(psutil.cpu_percent(interval=2 if port else 0.5))
+            if voice:
+                until = time.monotonic() + 2
+                while time.monotonic() < until:
+                    if voice.stopped():
+                        return
+                    voice.transmit(link)
+                    time.sleep(0.01)
+                cpu = round(psutil.cpu_percent())
+            else:
+                cpu = round(psutil.cpu_percent(interval=2 if port else 0.5))
             memory = round(psutil.virtual_memory().percent)
             used = round(psutil.disk_usage(disk).percent)
             net = psutil.net_io_counters()
@@ -366,7 +375,11 @@ def monitor(db, port, weather=True, context_stdin=False):
             before, last = net, now
             if port:
                 while link.in_waiting:
-                    summary = receive_summary(db, link.readline())
+                    line = link.readline()
+                    if voice and line.startswith(b"@QV"):
+                        voice.receive(line)
+                        continue
+                    summary = receive_summary(db, line)
                     if summary:
                         notices.observe_timer(summary["timer"], now)
                         actions_until = now + 5 if summary["actions"] else 0
@@ -380,7 +393,7 @@ def monitor(db, port, weather=True, context_stdin=False):
                 link.write(f"@QT|{int(time.time())}\n".encode("ascii"))
                 next_clock = now + 30
             command = next_command(db) if now < actions_until else b""
-            link.write(policy + frame.encode("ascii") + command + b"@QM\n")
+            link.write(policy + frame.encode("ascii") + command + (b"@QV0\n" if voice else b"") + b"@QM\n")
             if request and request.done():
                 try:
                     conditions = request.result()
@@ -401,6 +414,8 @@ def monitor(db, port, weather=True, context_stdin=False):
     except serial.SerialException as exc:
         raise SystemExit(f"串口中断，请重新连接并启动。{exc}")
     finally:
+        if voice:
+            voice.disconnect()
         pool.shutdown(wait=False)
         link.close()
 

@@ -26,7 +26,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, PetDay, Album, Facts, WeatherDetails };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, PetDay, Album, Facts, WeatherDetails, AgentPage };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -115,7 +115,7 @@ static lv_obj_t *cloudModeButton, *localModeButton;
 static void updateVoice();
 static void scanNetwork(lv_event_t *);
 static bool pageHasDraft() {
-    return page == Editor || page == DeleteConfirm || page == Assistant || page == TouchCheck ||
+    return page == Editor || page == DeleteConfirm || page == Assistant || page == AgentPage || page == TouchCheck ||
            page == NetworkPassword || page == ClockSettings;
 }
 static bool saveTasks(const qiye::TaskBook &candidate) {
@@ -249,7 +249,11 @@ static void selectSegment(lv_obj_t *item, bool selected) {
 static intptr_t eventValue(lv_event_t *event) {
     return reinterpret_cast<intptr_t>(lv_event_get_user_data(event));
 }
-static void navigate(lv_event_t *event) { page = static_cast<Page>(eventValue(event)); render(); }
+static void navigate(lv_event_t *event) {
+    page = static_cast<Page>(eventValue(event));
+    if (page==Assistant && voice_bridge::online(millis())) page=AgentPage;
+    render();
+}
 static void openClockSettings(lv_event_t *) {
     clockReturn = page;
     page = ClockSettings;
@@ -1369,6 +1373,7 @@ static void previewPet(lv_event_t *event) {
         phase!=voice_audio::Phase::Recognizing) demoExpression(event);
 }
 #include "FactsView.h"
+#include "AgentView.h"
 static void updateVoice() {
     if (page!=Assistant || !voiceTitle) return;
     using voice_audio::Phase;
@@ -1511,6 +1516,7 @@ static void assistantPage() {
     lv_obj_set_size(voiceLevel, 100, 4);
     lv_obj_set_style_bg_color(voiceLevel, lv_color_hex(surface), 0);
     lv_obj_set_style_bg_color(voiceLevel, lv_color_hex(IndustrialOrange), LV_PART_INDICATOR);
+    button("智能助手",178,7,112,44,navigate,AgentPage,true);
     clockShortcut = button("点此校时", 178, 7, 112, 44, openClockSettings);
 
     voiceTitle = singleLine(body, "", 192, 56, 272);
@@ -1853,6 +1859,7 @@ static void updateNetwork() {
 }
 
 static void render() {
+    if (page!=AgentPage) { voice_bridge::reset(); agentListening=false; }
     bg = saved.dark ? 0x1b1b1b : 0xf2f2f2;
     paper = saved.dark ? 0x292929 : 0xffffff;
     ink = saved.dark ? 0xf5f5f5 : 0x141414;
@@ -1895,7 +1902,7 @@ static void render() {
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
                             page == PcEvents || page == PetDiary || page == PetProfile || page == Album || page == Facts ||
-                            page == WeatherDetails || page == PetDay;
+                            page == WeatherDetails || page == PetDay || page == AgentPage;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1917,6 +1924,7 @@ static void render() {
         case Connect: connectPage(); break;
         case DeleteConfirm: confirmPage(); break;
         case Assistant: assistantPage(); break;
+        case AgentPage: agentPage(); break;
         case Workbench: workbenchPage(); break;
         case PcEvents: pcEventsPage(); break;
         case PetDiary: petDiaryPage(); break;
@@ -2145,6 +2153,7 @@ static void tick(lv_timer_t *) {
     updateNetwork();
     advance();
     applySpokenTask();
+    if (page==AgentPage && !reminderOverlay) updateAgent();
     checkReminders();
     updateReminderSound();
     if (desk_pack::changed && !reminderOverlay) {
@@ -2464,6 +2473,7 @@ inline void begin(const char *build, uint32_t width, uint32_t height,
     if (storageReady && preferences.isKey("shake")) applySensitivity(preferences.getUInt("shake"));
     if (storageReady) voice_audio::setGateway(preferences.getString("voice-host", "").c_str());
     if (storageReady) voice_audio::setVolume(preferences.getUChar("volume", 50));
+    voice_bridge::audio=static_cast<uint8_t*>(ps_malloc(80000));
     voice_audio::begin();
     desk_motion::checkpoint("after_audio");
     setupManager();

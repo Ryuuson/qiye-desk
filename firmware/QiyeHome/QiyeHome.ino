@@ -113,6 +113,8 @@ void setup()
   bsp_touch_init(&Wire, -1, LandscapeRotation, ScreenWidth, ScreenHeight);
   desk_motion::checkpoint("after_tca");
   Serial.setRxBufferSize(4096);
+  Serial.setRxBufferSize(16384);
+  Serial.setTxBufferSize(2048);
   Serial.begin(115200);
   // Serial.setDebugOutput(true);
   // while(!Serial);
@@ -170,7 +172,7 @@ void setup()
 
 void loop()
 {
-  for (int i = 0; i < 128 && Serial.available(); ++i)
+  for (int i = 0; i < 2048 && Serial.available(); ++i)
     if (workbench::feed(Serial.read(), millis(), pet_transfer::command) && !voice_audio::testSpeaker())
       Serial.println("[TEST] audio busy or unavailable");
   desk_home::poll();

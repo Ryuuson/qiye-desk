@@ -23,7 +23,8 @@ State snapshot(){return audio;}
 void setVolume(uint8_t){}
 uint8_t volume(){return 50;}
 bool retry(){return false;}
-bool press(bool){return audio.press();}
+bool press(bool,bool){return audio.press();}
+bool reply(const uint8_t*,unsigned){return true;}
 void release(){audio.release();}
 void cancel(){audio.cancel();}
 bool replay(){return false;}
@@ -91,6 +92,28 @@ int main(int argc, char** argv) {
     tasks.put(0,"提交实验报告",5);
     tasks.put(0,"准备课堂展示",15);
     tasks.setReminder(2,demoNow(nullptr)+600);
+    if (argc==2 && !strcmp(argv[1],"voice")) {
+        storageReady=true;
+        voice_bridge::beat=millis();
+        capture(AgentPage,"voice-home");
+        agentListening=true;
+        voice_audio::audio.speech=voice_audio::SpeechResult::Recognized;
+        strcpy(voice_audio::audio.transcript,"十分钟后提醒我交报告，再开始二十五分钟专注");
+        updateAgent();
+        assert(voice_bridge::waiting && voice_bridge::id==1);
+        char line[256];
+        while (fgets(line,sizeof(line),stdin))
+            for (const char *c=line;*c;++c) workbench::feed(*c,millis());
+        updateAgent();
+        assert(voice_bridge::count==2 && tasks.count==3 && !timer.active());
+        lv_refr_now(screen);
+        frame("voice-preview");
+        tap(300,278);
+        assert(tasks.count==4 && tasks.items[3].reminderPending() && timer.active());
+        assert(timer.duration==1500000 && !voice_bridge::count);
+        frame("voice-done");
+        return 0;
+    }
     if (argc==2 && !strcmp(argv[1],"gap")) {
         storageReady=true;
         tasks.items[0].minutes=18;
