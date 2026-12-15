@@ -24,7 +24,7 @@ python modules/contracts/check.py examples
 
 ## 整合端模型约定
 
-电脑端采用统一的 Chat Completions 调用方式。整合端将服务地址、模型名和密钥分别从 `QIYE_LLM_BASE_URL`、`QIYE_LLM_MODEL`、`QIYE_LLM_API_KEY` 读取。具体模型和地址在接入时确认。此处为后续接入约定，本轮没有新增模型请求。
+电脑端[问答工具](../../firmware/qiye_agent.py)默认使用本地匹配。可选的 Chat Completions 兼容调用由整合端配置，服务地址、模型名和密钥分别从 `QIYE_LLM_BASE_URL`、`QIYE_LLM_MODEL`、`QIYE_LLM_API_KEY` 读取。两套模块独立交付时均无需模型配置。
 
 A、B 不安装模型 SDK，不持有密钥。模拟或实测数据先在本机处理。整合人按任务选择必要的摘要和本地工具结果，默认不上传原图、进程信息、原始事件或私人记录。无密钥、离线或请求失败时保留本地交互和规则判断。现有小智语音链路保持独立。
 

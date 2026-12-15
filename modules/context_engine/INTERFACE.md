@@ -37,3 +37,14 @@ python -m modules.context_engine.context_engine --live --watch-pid 1234
 2. 非空闲转空闲仅发 idle_started，空闲转非空闲仅发 returned，非空闲之间类别改变发 activity_changed。短暂无法读取进程时输出 unknown，恢复原类别时避免重复切换提示。
 3. 进入空闲后连续工作计时清零。相邻时间差大于 60 秒时重置连续时长，仍按上次已知状态判断空闲和返回。重复或逆序时间戳返回上一次快照且 events 清空，不倒退内部时钟。
 4. 连续使用首次达到 30 分钟发 continuous_work。P1 的 job 状态转换分别发 job_started、job_ended 或 job_failed。自然退出而退出码未知时只发 job_ended，观测失败不能推断进程退出。多事件按类别变化、连续工作、进程变化排序。
+
+### 快照如何被整合端使用
+
+| 场景 | B 输出的信号 | 整合端负责 |
+| --- | --- | --- |
+| 会议或全屏 | 映射得到的 `activity` 与独立的 `fullscreen` | 结合设备的专注状态决定静默 |
+| 离开和返回 | `idle_started`、`returned` 各发一次，持续空闲期间继续报告 `idle` | 恢复后按未读变化合并提示 |
+| 连续使用满半小时 | 首次跨过阈值发 `continuous_work` | 判断是否适合提醒休息 |
+| 指定进程变化 | `job_started`、`job_ended` 或 `job_failed` | 以 Watch 为来源更新工作台，驱动角色反馈 |
+
+不要因当前处于全屏或会议而丢弃事件。保持现有 v1.0 字段，无需增加静默开关、设备状态和提醒文案。

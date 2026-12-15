@@ -24,6 +24,18 @@ qiye/pet/idle/00.rgba      其余五组规则相同
 | pet | 无角色填 null。有角色填 `qiye/pet`，同时提供完整六组资源 |
 | toolbox | meals 与 slips 均为去重字符串数组，每项 1 至 32 字符。两项都要提供，可为空 |
 
+### A05 预览坐标
+
+按 480 × 320 画布左上角计，位置和尺寸单位都是像素。参考[首页模拟画面](../../firmware/封面时钟.png)和[时钟卡绘制代码](../../firmware/QiyeHome/AlbumView.h)。示例时间、任务和角色可以用占位内容。
+
+| 区域 | 左上角 | 宽 × 高 | 预览方式 |
+| --- | --- | --- | --- |
+| 时钟卡 | 16, 58 | 204 × 188 | 圆角 16，深色底。封面居中铺满裁切，图片不透明度约 45%，时间和角色保持清晰 |
+| 提醒卡 | 232, 58 | 232 × 88 | 示例提醒时间和标题 |
+| 专注卡 | 232, 158 | 232 × 88 | 时长、任务和开始按钮 |
+
+相册展示完整的 3∶2 图片。时钟卡的二次裁切仅用于首页显示。无需把布局、裁切矩形或叠加元素写入清单。
+
 ### 角色兼容
 
 读取项目已有的 `firmware/assets/pet/naifrog/TF卡资源/qiye/pet/` 或用户选择的同格式目录。只读，不能修改原目录。`format.json` 使用 width=96、height=104、format=BGRA8888、bytesPerFrame=39936、frameMilliseconds=250、maxFramesPerState=60。states 顺序为 idle、task、focus、listening、thinking、speaking。

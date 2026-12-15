@@ -9,7 +9,10 @@
 | A · 资源管理中心 | [图片处理与桌面预览](组内开发说明.md#组员-a) | [#1 裁剪、相册、主题、预览和最小资源包](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 导入导出、角色与自定义内容](https://github.com/Ryuuson/qiye-desk/issues/2) |
 | B · 环境感知引擎 | [环境采集与状态回放](组内开发说明.md#组员-b) | [#3 前台应用、空闲、全屏和场景分类](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、活动统计和事件去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
 
-先读[分步执行单](组内开发说明.md)，按 [A 的任务](modules/resource_center/TASKS.md) 或 [B 的任务](modules/context_engine/TASKS.md) 开工。每人一个分支和一个 PR。两人均可离线开发，无需主板和模型密钥。
+先在自己的第一轮 Issue 留言认领，再按[分步执行单](组内开发说明.md)从最新 `main` 建分支。12/16 交可运行的草稿 PR，12/18 在同一个 PR 交完整成果。无需主板和模型密钥。
+
+- [A 的执行单](modules/resource_center/TASKS.md)交付电脑网页和 ZIP。对照[封面时钟](firmware/封面时钟.png)制作预览。设备播放、USB 传输和写卡由整合端负责。
+- [B 的执行单](modules/context_engine/TASKS.md)交付 Windows 采集、状态分类和 JSONL 事件。已有[提醒策略回放](firmware/提醒策略回放.cmd)，提示时机、角色反馈与串口由整合端负责。
 
 [公共接口与本地自测](modules/contracts/README.md) · [提交方式](CONTRIBUTING.md) · [整合人开发和验收表 #5](https://github.com/Ryuuson/qiye-desk/issues/5)
 
