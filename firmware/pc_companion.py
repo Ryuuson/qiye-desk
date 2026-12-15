@@ -42,6 +42,7 @@ def receive_summary(db, line):
         if weekly:
             data["week"] = list(map(int, values[-6:])) + [data["today"]]
         db.execute("INSERT OR REPLACE INTO device VALUES (1,?,?)", (time.time(), json.dumps(data)))
+        return data
 
 
 def report(db, key, source, state, restart=False):
@@ -136,19 +137,95 @@ def policy_frame(row):
 WATCH_EVENTS = {"job_started": "running", "job_ended": "done", "job_failed": "failed"}
 
 
+class NoticePolicy:
+    """Combine the board timer and computer quiet mode before sending a USB frame."""
+    def __init__(self):
+        self.focus_until = 0
+        self.quiet = False
+
+    def observe_timer(self, timer, now):
+        # Running and paused sessions both remain active on the device.
+        self.focus_until = now + 6.5 if timer in (1, 2) else 0
+
+    def decide(self, frame, now):
+        if now < self.focus_until or frame.startswith(b"@QF|1"):
+            self.quiet = True
+            return b"@QF|1\n"
+        if self.quiet:
+            self.quiet = False
+            # An explicit release lets the board summarize unread changes once.
+            return b"@QF|0\n"
+        return frame
+
+
 def context_records(stream, live):
+    last_ts = None
+    last_job = None
+    rest_sent = False
     for line in stream:
         try:
             row = json.loads(line)
             if live and (row["mode"] != "live" or abs(time.time() - row["ts"]) > 5):
                 continue
             policy = policy_frame(row)
+            ts = row["ts"]
+            if last_ts is not None and ts <= last_ts:
+                continue
+            if last_ts is not None and ts - last_ts > 60:
+                rest_sent = False
+                last_job = None
+            last_ts = ts
             events = row["events"]
-            rest = "continuous_work" in events and policy == b"@QF|0\n"
-            jobs = [WATCH_EVENTS[event] for event in events if event in WATCH_EVENTS]
+            if row["activity"] == "idle" or row["active_minutes"] < 30:
+                rest_sent = False
+            rest = "continuous_work" in events and not rest_sent and policy == b"@QF|0\n"
+            rest_sent |= "continuous_work" in events
+            jobs = []
+            for event in events:
+                if event in WATCH_EVENTS and event != last_job:
+                    jobs.append(WATCH_EVENTS[event])
+                    last_job = event
             yield policy, rest, jobs
         except (KeyError, TypeError, ValueError):
             print("已忽略格式不符的环境记录", file=sys.stderr)
+
+
+def policy_demo():
+    """Run synthetic v1 snapshots through the live rules, without opening a port or database."""
+    examples = ROOT.parent / "modules/contracts/examples/context.jsonl"
+    base = json.loads(examples.read_text(encoding="utf-8").splitlines()[0])
+    steps = [
+        ("电脑开始任务", 0, "coding", 28, ["job_started"]),
+        ("屏幕开始专注", 1, "coding", 29, []),
+        ("连续使用满半小时", 1, "coding", 30, ["continuous_work"]),
+        ("专注暂停，电脑任务结束", 2, "coding", 30, ["job_ended"]),
+        ("收到重复结束事件", 2, "coding", 30, ["job_ended"]),
+        ("专注结束，用户离开", 0, "idle", 0, ["idle_started"]),
+        ("用户返回", 0, "coding", 0, ["returned"]),
+        ("再次连续使用半小时", 0, "coding", 30, ["continuous_work"]),
+        ("重复半小时事件", 0, "coding", 30, ["continuous_work"]),
+    ]
+    samples = []
+    for i, (_, _, activity, minutes, events) in enumerate(steps):
+        samples.append(json.dumps(dict(base, ts=base["ts"] + i * 2, activity=activity,
+                                       active_minutes=minutes, idle_seconds=300 if activity=="idle" else 0,
+                                       events=events)))
+    rules = NoticePolicy()
+    print("栖页提醒策略回放 · 合成样例 · 时间已压缩 · 不连接设备")
+    for i, (step, record) in enumerate(zip(steps, context_records(samples, live=False))):
+        description, timer, _, _, _ = step
+        policy, rest, jobs = record
+        rules.observe_timer(timer, i * 2)
+        was_quiet = rules.quiet
+        frame = rules.decide(policy + (b"@QR|30\n" if rest else b""), i * 2)
+        if rules.quiet:
+            message = "专注静默" if timer else "离开静默"
+        elif was_quiet:
+            message = "解除静默，设备可合并提示未读动态"
+        else:
+            message = "提示休息" if b"@QR" in frame else "无额外提示"
+        job = " · 上报 " + ", ".join(jobs) if jobs else ""
+        print(f"{i+1:02d}  {description}  →  {message}{job}")
 
 
 class ContextReader:
@@ -197,6 +274,7 @@ def monitor(db, port, weather=True, context_stdin=False):
         link.open()
         print(f"栖页已打开 {port}，按 Ctrl+C 停止。")
     context = ContextReader(sys.stdin) if context_stdin else None
+    notices = NoticePolicy()
     disk = os.getenv("SystemDrive", "C:") + "/"
     before = psutil.net_io_counters()
     last = time.monotonic()
@@ -218,7 +296,12 @@ def monitor(db, port, weather=True, context_stdin=False):
             down = max(0, round((net.bytes_recv - before.bytes_recv) / scale))
             up = max(0, round((net.bytes_sent - before.bytes_sent) / scale))
             before, last = net, now
-            policy = context.frame(db) if context else b""
+            if port:
+                while link.in_waiting:
+                    summary = receive_summary(db, link.readline())
+                    if summary:
+                        notices.observe_timer(summary["timer"], now)
+            policy = notices.decide(context.frame(db) if context else b"", now)
             state, seconds, source = task(db)
             frame = f"@QY1|{cpu}|{memory}|{used}|{down}|{up}|{state}|{seconds}|{source}\n"
             if not port:
@@ -228,8 +311,6 @@ def monitor(db, port, weather=True, context_stdin=False):
                 link.write(f"@QT|{int(time.time())}\n".encode("ascii"))
                 next_clock = now + 30
             link.write(policy + frame.encode("ascii") + b"@QM\n")
-            while link.in_waiting:
-                receive_summary(db, link.readline())
             if request and request.done():
                 try:
                     conditions = request.result()
@@ -258,6 +339,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="action", required=True)
     commands.add_parser("preview")
+    commands.add_parser("policy-demo", help="离线演示专注、离开、返回和重复事件")
     commands.add_parser("context-preview", help="从标准输入读取环境 JSONL，预览静默策略，不打开串口")
     commands.add_parser("hook")
     commands.add_parser("config")
@@ -271,6 +353,8 @@ def main():
     args = cli.parse_args()
     if args.action == "config":
         return config()
+    if args.action == "policy-demo":
+        return policy_demo()
     if args.action == "context-preview":
         for frame, rest, jobs in context_records(sys.stdin, live=False):
             print(frame.decode("ascii"), end="", flush=True)
