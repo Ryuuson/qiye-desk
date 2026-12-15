@@ -38,15 +38,51 @@ def get_tasks(data):
     return f'屏幕上还有 {data["pending"]} 件待办。' if data["pending"] else "屏幕上的待办已清空。"
 
 
-def get_focus_week(data):
+FOCUS_DATE = re.compile(r"(?:(\d{4})\s*[年/-]\s*)?(\d{1,2})\s*[月/-]\s*(\d{1,2})\s*[日号]?")
+
+
+def focus_day(question, start, week):
+    """Resolve a requested day against the board's seven local dates, including a year boundary."""
+    match = FOCUS_DATE.search(question)
+    if match:
+        year, month, day = match.groups()
+        for index in range(7):
+            candidate = start + timedelta(days=index)
+            if (not year or int(year) == candidate.year) and (int(month), int(day)) == (candidate.month, candidate.day):
+                break
+        else:
+            return "设备只上报了近七天的专注时长，请选图表中的日期。"
+    elif "大前天" in question:
+        index = 3
+    elif "前天" in question:
+        index = 4
+    elif "昨天" in question and "比" not in question and "今天" not in question:
+        index = 5
+    else:
+        return None
+    stamp = start + timedelta(days=index)
+    text = f"{stamp.month} 月 {stamp.day} 日已记录专注 {duration(week[index])}。"
+    if index:
+        change = week[index] - week[index-1]
+        if change:
+            text += f"比前一天{'多' if change > 0 else '少'} {duration(abs(change))}。"
+        else:
+            text += "与前一天相同。"
+    return text
+
+
+def get_focus_week(data, question=""):
     if not data["day"]:
         return "设备还没校时，暂时无法统计近七天。"
     if "week" not in data:
         return "当前设备只上报了今天的专注记录。"
     week = data["week"]
+    start = date(1970, 1, 1) + timedelta(days=data["day"] - 6)
+    chosen = focus_day(question, start, week)
+    if chosen:
+        return chosen
     if not sum(week):
         return "近七天还没有专注记录。"
-    start = date(1970, 1, 1) + timedelta(days=data["day"] - 6)
     best = start + timedelta(days=week.index(max(week)))
     days = sum(value > 0 for value in week)
     delta = week[-1] - week[-2]
@@ -136,7 +172,7 @@ def get_pc_status():
 # Name, description, local keywords. Only these read-only tools can be dispatched.
 TOOLS = {
     "get_briefing": ("合并查看今日待办、专注、电脑任务和陪伴状态", ("今日简报", "今天的简报", "今日概览", "今天的情况", "桌面简报", "今天怎么样")),
-    "get_focus_week": ("近七天专注统计和昨天、今天的时长对比", ("近七天", "近7天", "最近七天", "最近一周", "专注趋势", "昨天专注", "昨天学了")),
+    "get_focus_week": ("查近七天的某天、前天、昨天的专注或对比时长", ("近七天", "近7天", "最近七天", "最近一周", "专注趋势", "昨天专注", "昨天学了")),
     "get_weather": ("杭州实况和今天至后天的气温范围、日内最高降水概率", ("天气", "气温", "湿度", "下雨", "带伞", "降水", "多少度")),
     "get_pc_status": ("电脑 CPU、内存和系统盘占用率", ("cpu", "内存", "占用", "系统盘", "电脑忙", "电脑现在忙", "电脑状态", "电脑负载")),
     "get_job_status": ("电脑工作台上报的任务状态和用时", ("工作台", "程序", "编译", "电脑任务", "任务进度", "运行完", "跑完")),
@@ -151,7 +187,8 @@ DEVICE_TOOLS = {"get_pet_status": get_pet_status, "get_focus_stats": get_focus_s
 def local_choice(question):
     if any(word in question for word in TOOLS["get_weather"][1]):
         return "get_weather"
-    if "昨天" in question and ("专注" in question or "学习" in question):
+    if ("昨天" in question or "前天" in question or FOCUS_DATE.search(question)) and any(
+            w in question for w in ("专注", "学习", "学了")):
         return "get_focus_week"
     return next((name for name, (_, words) in TOOLS.items()
                  if any(word in question.lower() for word in words)), None)
@@ -187,6 +224,8 @@ def read_tool(name, question, db, data):
     if name in DEVICE_TOOLS or name == "get_briefing":
         if data is None:
             return "未收到近期设备数据。请连接屏幕并启动电脑助手。"
+        if name == "get_focus_week":
+            return get_focus_week(data, question)
         return briefing(data, db) if name == "get_briefing" else DEVICE_TOOLS[name](data)
     if name == "get_job_status":
         return get_job_status(db)
@@ -214,9 +253,12 @@ class Session:
         short = question.strip(" ？?。呢呀啊")
         if short in ("明天", "那明天", "后天", "那后天") and "get_weather" in self.topics:
             question = short.lstrip("那") + "杭州天气"
-        if short in ("昨天", "那昨天", "和昨天比", "比昨天多吗", "上一天") and any(
-                key in self.topics for key in ("get_briefing", "get_focus_stats", "get_focus_week")):
-            question = "昨天专注了多久"
+        if any(key in self.topics for key in ("get_briefing", "get_focus_stats", "get_focus_week")):
+            when = short.lstrip("那")
+            if when in ("今天", "昨天", "前天", "大前天") or FOCUS_DATE.fullmatch(when):
+                question = when + "专注了多久"
+            elif short in ("和昨天比", "比昨天多吗"):
+                question = "今天比昨天专注多吗"
         parts = re.split(r"[，、。？！,?!\n]|以及|再查|顺便|还有|和", question)
         matches = {}
         for part in parts:

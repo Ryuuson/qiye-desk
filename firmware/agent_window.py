@@ -62,9 +62,10 @@ class Window:
         label(left, "今日专注", 15, ORANGE, True).pack(fill="x")
         self.total = label(left, "—", 28, WHITE, True)
         self.total.pack(fill="x", pady=(3, 20))
-        label(left, "近七天  /  分钟", 13, "#C6C5C6").pack(fill="x")
+        label(left, "近七天  /  分钟      点日期查看详情", 13, "#C6C5C6").pack(fill="x")
         self.canvas = tk.Canvas(left, width=283, height=150, bg=INK, highlightthickness=0)
         self.canvas.pack(pady=(5, 15))
+        self.canvas.bind("<Button-1>", self.pick_day)
         self.pending = label(left, "", 16, WHITE)
         self.pending.pack(fill="x")
         self.pet = label(left, "", 14, "#D7D6D5")
@@ -110,6 +111,14 @@ class Window:
         self.answer.yview_moveto(0)
         self.answer.config(state="disabled")
 
+    def pick_day(self, event):
+        day, week = self.week
+        if not day or not week or self.busy:
+            return
+        index = min(6, max(0, event.x // 40))
+        stamp = date(1970, 1, 1) + timedelta(days=day - 6 + index)
+        self.ask(f"{stamp.month}月{stamp.day}日专注了多久", direct=True)
+
     def chart(self, data):
         key = (data.get("day"), data.get("week"))
         if key == self.week:
@@ -118,6 +127,7 @@ class Window:
         canvas = self.canvas
         canvas.delete("all")
         day, week = key
+        canvas.configure(cursor="hand2" if day and week else "")
         if not day or not week:
             text = "连接设备后显示专注记录" if not data else "等待设备同步近七天记录"
             canvas.create_text(140, 68, text=text, font=(FAMILY, -14), fill="#C6C5C6")
@@ -161,16 +171,17 @@ class Window:
                                             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         self.connect.config(state="disabled")
 
-    def ask(self, text=None):
+    def ask(self, text=None, direct=False):
         text = text or self.entry.get().strip()
         if self.busy or not text:
             return
         self.busy = True
-        self.entry.delete(0, "end")
+        if not direct:
+            self.entry.delete(0, "end")
         self.question.config(text=text if len(text) <= 23 else text[:22] + "…")
         self.show("正在查询…")
         self.send.config(state="disabled")
-        result = self.pool.submit(query, self.session, text, self.model.get(), self.last_stop)
+        result = self.pool.submit(query, self.session, text, self.model.get() and not direct, self.last_stop)
 
         def done():
             if not result.done():
