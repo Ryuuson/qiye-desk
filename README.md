@@ -4,6 +4,10 @@
 
 ## 本周任务
 
+**开发参考**　[A · 资源中心分步提示词](modules/resource_center/AI_PROMPT.md) · [B · 环境引擎分步提示词](modules/context_engine/AI_PROMPT.md)
+
+A 在已有首版源码上继续，先修导出再做导入。B 先用四条样例跑通事件，再接入 Windows 采集。每个阶段都给出了操作示例和预期结果，可按进度选用。
+
 | 负责人 | 12 月 16 日首版 | 12 月 18 日交付 |
 | --- | --- | --- |
 | [A · 资源管理中心](modules/resource_center/TASKS.md) | [#1 图片裁剪和预览已基本通过](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 首版修复、ZIP 导入、角色和工具箱](https://github.com/Ryuuson/qiye-desk/issues/2) |
