@@ -1,20 +1,17 @@
 # 栖页 QIYE · 第五组
 
-**12 月 21 日交付。** 栖页采用设备与电脑协作的架构。ESP32-S3 负责本地交互和离线功能，电脑端负责环境感知、资源管理和 Agent 服务。本周优先完成下列两个独立模块。
+**12 月 21 日交付。** 栖页以 480 × 320 横屏为日常交互入口，ESP32-S3 负责本地交互，电脑后台提供环境感知、资源管理和 Agent 服务。
 
-## 组员从这里开工
+## 本周任务
 
-| 负责人 | 开发入口 | 12/16 第一轮 | 12/18 第二轮 |
-| --- | --- | --- | --- |
-| A · 资源管理中心 | [图片处理与桌面预览](组内开发说明.md#组员-a) | [#1 裁剪、相册、主题、预览和最小资源包](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 导入导出、角色与自定义内容](https://github.com/Ryuuson/qiye-desk/issues/2) |
-| B · 环境感知引擎 | [环境采集与状态回放](组内开发说明.md#组员-b) | [#3 前台应用、空闲、全屏和场景分类](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、活动统计和事件去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
+| 负责人 | 12 月 16 日首版 | 12 月 18 日交付 |
+| --- | --- | --- |
+| [A · 资源管理中心](modules/resource_center/TASKS.md) | [#1 图片裁剪和预览已基本通过](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 首版修复、ZIP 导入、角色和工具箱](https://github.com/Ryuuson/qiye-desk/issues/2) |
+| [B · 环境感知引擎](modules/context_engine/TASKS.md) | [#3 应用分类、空闲与全屏](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、统计和去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
 
-先在自己的第一轮 Issue 留言认领，再按[分步执行单](组内开发说明.md)从最新 `main` 建分支。12/16 交可运行的草稿 PR，12/18 在同一个 PR 交完整成果。无需主板和模型密钥。
+点自己的任务单，按现有分工继续。**直接把模块源码包和启动方法发给整合人即可。** 无需仓库写权限、PR、开发板或模型密钥。已有分支可继续用。整合人负责设备测试和最终合并。
 
-- [A 的执行单](modules/resource_center/TASKS.md)交付电脑网页和 ZIP。对照[封面时钟](firmware/封面时钟.png)制作预览。设备播放、USB 传输和写卡由整合端负责。
-- [B 的执行单](modules/context_engine/TASKS.md)交付 Windows 采集、状态分类和 JSONL 事件。已有[提醒策略回放](firmware/提醒策略回放.cmd)，提示时机、角色反馈与串口由整合端负责。
-
-[公共接口与本地自测](modules/contracts/README.md) · [提交方式](CONTRIBUTING.md) · [整合人开发和验收表 #5](https://github.com/Ryuuson/qiye-desk/issues/5)
+[组内分工](组内开发说明.md) · [交付方式](CONTRIBUTING.md) · [公共接口 v1.0](modules/contracts/README.md) · [整合进度 #5](https://github.com/Ryuuson/qiye-desk/issues/5)
 
 ## 已有成果
 
@@ -33,4 +30,4 @@
 | 送印和装配 | [配色与打印要求](hardware/enclosure/栖页-两款外壳-PLA送印/00_配色与打印要求.pdf) · [装配顺序](hardware/enclosure/当前设计说明.md) |
 | 更新或提交 | [GitHub Desktop 操作与 PR 要求](CONTRIBUTING.md) · [任务列表](https://github.com/Ryuuson/qiye-desk/issues) |
 
-当前任务以本页日期和 Issue 验收条件为准。HTML 演示克隆后用浏览器打开。历史设计与周报可从 [12 月 14 日快照](https://github.com/Ryuuson/qiye-desk/tree/45d3ca60dde1199616de23d500c51177ea367404) 查阅。打印母版由外壳负责人管理，设备私有配置留在本地。
+当前任务以两份任务单和本页日期为准。HTML 演示克隆后用浏览器打开。历史设计与周报可从 [12 月 14 日快照](https://github.com/Ryuuson/qiye-desk/tree/45d3ca60dde1199616de23d500c51177ea367404) 查阅。打印母版由外壳负责人管理，设备私有配置留在本地。
