@@ -2,12 +2,12 @@
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from datetime import date, timedelta
-import os
 from pathlib import Path
 import subprocess
 import sys
 import time
 import tkinter as tk
+from tkinter import simpledialog
 
 import qiye_agent as agent
 
@@ -28,6 +28,8 @@ def button(parent, text, action, primary=False):
 
 def query(session, text, model, after):
     with closing(agent.pc.database()) as db:
+        if text is None:
+            return session.execute(db, after)
         return session.ask(text, db, model, after)
 
 
@@ -42,14 +44,17 @@ class Window:
         self.busy = False
         self.week = None
         self.model = tk.BooleanVar(value=False)
+        self.provider = agent.Model.configured()
         root.title("栖页问答")
         root.configure(bg=PAPER)
-        root.geometry("840x550")
-        root.minsize(815, 535)
+        root.geometry("900x610")
+        root.minsize(850, 570)
         root.protocol("WM_DELETE_WINDOW", self.close)
         bar = tk.Frame(root, bg=PAPER)
         bar.pack(fill="x", padx=24, pady=(20, 16))
         label(bar, "栖页问答", 24, bold=True).pack(side="left")
+        self.setup = button(bar, "接入 DeepSeek", self.configure_model)
+        self.setup.pack(side="left", padx=16)
         self.connect = button(bar, "连接设备", self.toggle, True)
         self.connect.pack(side="right")
         self.status = label(bar, "等待设备", 14, MUTED)
@@ -76,17 +81,15 @@ class Window:
         row = tk.Frame(right, bg=WHITE)
         row.pack(fill="x")
         label(row, "问问栖页", 18, bold=True).pack(side="left")
-        configured = all(os.getenv(key) for key in ("QIYE_LLM_BASE_URL", "QIYE_LLM_MODEL", "QIYE_LLM_API_KEY"))
-        if configured:
-            tk.Checkbutton(row, text="允许模型读取问题并选工具", variable=self.model, bg=WHITE,
-                           activebackground=WHITE, font=(FAMILY, -12)).pack(side="right")
-        else:
-            label(row, "本地匹配", 13, MUTED).pack(side="right")
+        self.cloud = tk.Checkbutton(row, text="允许模型读取问题并制定计划", variable=self.model, bg=WHITE,
+                                    activebackground=WHITE, font=(FAMILY, -13), command=self.cancel,
+                                    state="normal" if self.provider else "disabled")
+        self.cloud.pack(side="right")
         self.question = label(right, "今天想了解什么？", 15, "#A6410C")
         self.question.pack(fill="x", pady=(18, 6))
         editor = tk.Frame(right, bg="#F2F1EF")
         editor.pack(side="bottom", fill="x", pady=(14, 0))
-        self.send = button(editor, "查询", self.ask, True)
+        self.send = button(editor, "发送", self.ask, True)
         self.send.pack(side="right")
         self.entry = tk.Entry(editor, relief="flat", bg=editor["bg"], font=(FAMILY, -15), fg=INK)
         self.entry.pack(side="left", fill="x", expand=True, padx=10)
@@ -98,11 +101,38 @@ class Window:
             shortcuts.grid_columnconfigure(i % 3, weight=1, uniform="query")
             button(shortcuts, title, lambda value=title: self.ask(value)).grid(
                 row=i // 3, column=i % 3, sticky="ew", padx=3, pady=3)
+        self.controls = tk.Frame(right, bg=WHITE)
+        self.run_plan = button(self.controls, "确认执行", self.execute, True)
+        self.run_plan.pack(side="right")
+        button(self.controls, "取消", self.cancel).pack(side="right", padx=8)
         self.answer = tk.Text(right, wrap="char", width=34, height=6, relief="flat", bd=0,
                               fg=INK, bg=WHITE, font=(FAMILY, -15), spacing2=3, spacing3=6)
         self.answer.pack(fill="both", expand=True, pady=(2, 10))
-        self.show("连接后可以问「今天专注了多久，还有几件待办」，接着问「昨天呢」。\n电脑占用和工作台状态可直接查询。")
+        self.show("本地可查今日简报、专注记录和天气。\n接入模型后试试「明天下午三点提醒我交作业，再开始二十五分钟专注」。操作会先显示计划，确认后发送到屏幕。")
         self.refresh()
+
+    def configure_model(self):
+        key = simpledialog.askstring("接入 DeepSeek", "输入 API Key，仅当前窗口使用，关闭即清除。\n"
+                                    "启用后，问题和工具说明会发送到 api.deepseek.com。\n"
+                                    "留空并确定可切回本地模式。", show="*", parent=self.root)
+        if key is None:
+            return
+        self.cancel()
+        self.provider = agent.Model(key.strip()) if key.strip() else None
+        self.model.set(bool(self.provider))
+        self.cloud.config(state="normal" if self.provider else "disabled")
+        self.setup.config(text="更换或清除密钥" if self.provider else "接入 DeepSeek")
+        self.show("已选择 DeepSeek。点「任务进度」可测试模型调用，无需连接屏幕。" if self.provider else "已切回本地查询。")
+
+    def cancel(self):
+        if self.session.pending:
+            self.session.pending = []
+            self.controls.pack_forget()
+            self.show("已取消计划，未发送到设备。")
+
+    def execute(self):
+        if not self.busy and self.session.pending:
+            self.submit(None, False)
 
     def show(self, message):
         self.answer.config(state="normal")
@@ -175,13 +205,19 @@ class Window:
         text = text or self.entry.get().strip()
         if self.busy or not text:
             return
-        self.busy = True
+        self.cancel()
         if not direct:
             self.entry.delete(0, "end")
         self.question.config(text=text if len(text) <= 23 else text[:22] + "…")
-        self.show("正在查询…")
-        self.send.config(state="disabled")
-        result = self.pool.submit(query, self.session, text, self.model.get() and not direct, self.last_stop)
+        self.submit(text, self.provider if self.model.get() and not direct else False)
+
+    def submit(self, text, model):
+        self.busy = True
+        self.controls.pack_forget()
+        self.show("正在等待设备回执…" if text is None else "正在制定计划…" if model else "正在查询…")
+        for widget in (self.send, self.setup, self.cloud):
+            widget.config(state="disabled")
+        result = self.pool.submit(query, self.session, text, model, self.last_stop)
 
         def done():
             if not result.done():
@@ -189,7 +225,16 @@ class Window:
                 return
             self.busy = False
             self.send.config(state="normal")
-            self.show(result.result() if not result.exception() else "查询暂时不可用，请检查电脑助手。")
+            self.setup.config(state="normal")
+            self.cloud.config(state="normal" if self.provider else "disabled")
+            if result.exception():
+                self.session.pending = []
+                self.show("未能取得结果，请先检查屏幕上的实际状态。")
+                return
+            self.show(result.result())
+            if self.session.pending:
+                self.run_plan.config(text=f"确认执行 {len(self.session.pending)} 项")
+                self.controls.pack(side="bottom", fill="x", before=self.answer, pady=5)
         done()
 
     def close(self):

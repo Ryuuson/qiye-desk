@@ -1,4 +1,4 @@
-"""Qiye desktop companion. USB status exchange, no prompts or task text stored."""
+"""Qiye desktop companion. USB status exchange and short-lived command delivery."""
 import argparse
 import hashlib
 import json
@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 from queue import SimpleQueue
 import re
+import secrets
 import sqlite3
 import sys
 import time
@@ -28,21 +29,56 @@ def database():
         id TEXT PRIMARY KEY, source TEXT, state INTEGER, started REAL, changed REAL)""")
     db.execute("CREATE TABLE IF NOT EXISTS device (id INTEGER PRIMARY KEY, received REAL, summary TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS weather (id INTEGER PRIMARY KEY, received REAL, snapshot TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS commands (id TEXT PRIMARY KEY, created REAL, frame BLOB, result TEXT)")
+    db.execute("DELETE FROM commands WHERE created < ?", (time.time() - 15,))
     return db
 
 
 def receive_summary(db, line):
-    if not line.startswith((b"@QM1|", b"@QM2|")):
+    if line.startswith(b"@QA1|"):
+        ack = re.fullmatch(rb"@QA1\|([0-9a-f]{8})\|([a-z_]+)", line.strip())
+        if ack:
+            db.execute("UPDATE commands SET result=? WHERE id=? AND frame IS NULL",
+                       (ack[2].decode(), ack[1].decode()))
+        return
+    if not line.startswith((b"@QM1|", b"@QM2|", b"@QM3|")):
         return
     fields = ("day", "days", "streak", "energy", "sessions", "total", "today", "pending", "timer", "remaining")
     values = line.strip().split(b"|")[1:]
-    weekly = line.startswith(b"@QM2|")
+    weekly = not line.startswith(b"@QM1|")
     if len(values) == len(fields) + (6 if weekly else 0) and all(value.isdigit() for value in values):
         data = dict(zip(fields, map(int, values)))
+        data["actions"] = line.startswith(b"@QM3|")
         if weekly:
             data["week"] = list(map(int, values[-6:])) + [data["today"]]
         db.execute("INSERT OR REPLACE INTO device VALUES (1,?,?)", (time.time(), json.dumps(data)))
         return data
+
+
+def send_command(db, payload):
+    """Queue once for the sole owner of the serial port. Never retry an uncertain write."""
+    key = f"{secrets.randbelow(0xffffffff)+1:08x}"
+    frame = f"@QA|{key}|{payload}\n".encode("ascii")
+    db.execute("INSERT INTO commands VALUES(?,?,?,NULL)", (key, time.time(), frame))
+    deadline = time.monotonic() + 8
+    try:
+        while time.monotonic() < deadline:
+            row = db.execute("SELECT result FROM commands WHERE id=?", (key,)).fetchone()
+            if row and row[0]:
+                return row[0]
+            time.sleep(0.1)
+        return "timeout"
+    finally:
+        db.execute("DELETE FROM commands WHERE id=?", (key,))
+
+
+def next_command(db):
+    row = db.execute("SELECT id,frame FROM commands WHERE frame IS NOT NULL AND created>? "
+                     "ORDER BY created LIMIT 1", (time.time() - 5,)).fetchone()
+    if row and db.execute("UPDATE commands SET frame=NULL WHERE id=? AND frame IS NOT NULL",
+                          (row[0],)).rowcount:
+        return row[1]
+    return b""
 
 
 def report(db, key, source, state, restart=False):
@@ -314,6 +350,7 @@ def monitor(db, port, weather=True, context_stdin=False):
     next_update = 0
     weather_sent = 0
     next_clock = 0
+    actions_until = 0
     try:
         while True:
             if port and weather and request is None and time.monotonic() >= next_update:
@@ -332,6 +369,7 @@ def monitor(db, port, weather=True, context_stdin=False):
                     summary = receive_summary(db, link.readline())
                     if summary:
                         notices.observe_timer(summary["timer"], now)
+                        actions_until = now + 5 if summary["actions"] else 0
             policy = notices.decide(context.frame(db) if context else b"", now)
             state, seconds, source = task(db)
             frame = f"@QY1|{cpu}|{memory}|{used}|{down}|{up}|{state}|{seconds}|{source}\n"
@@ -341,7 +379,8 @@ def monitor(db, port, weather=True, context_stdin=False):
             if now >= next_clock:
                 link.write(f"@QT|{int(time.time())}\n".encode("ascii"))
                 next_clock = now + 30
-            link.write(policy + frame.encode("ascii") + b"@QM\n")
+            command = next_command(db) if now < actions_until else b""
+            link.write(policy + frame.encode("ascii") + command + b"@QM\n")
             if request and request.done():
                 try:
                     conditions = request.result()

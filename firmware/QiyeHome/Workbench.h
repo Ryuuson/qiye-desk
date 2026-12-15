@@ -2,6 +2,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <string.h>
+#include "AgentCommand.h"
 
 namespace workbench {
 struct Snapshot {
@@ -75,6 +76,7 @@ enum CaptureRequest { None, Prompt, Baseline, Guided };
 static CaptureRequest requestMotion;
 static unsigned motionSetting;
 static bool summaryRequested;
+static qiye::AgentCommand pendingCommand;
 static bool restRequested;
 static uint32_t hostEpoch;
 static bool online(uint32_t now) {
@@ -83,7 +85,7 @@ static bool online(uint32_t now) {
 
 // Only a standalone T outside a frame requests the existing speaker test.
 static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
-    static char line[96];
+    static char line[240];
     static size_t used;
     static uint32_t last;
     if (now - last > 1000) used = 0;
@@ -98,6 +100,11 @@ static bool feed(char c, uint32_t now, void (*onPet)(const char *) = nullptr) {
     used = 0;
     if (size == sizeof(line)) return false;
     line[size] = 0;
+    if (!strncmp(line, "@QA|", 4)) {
+        qiye::AgentCommand command;
+        if (!pendingCommand.id && command.parse(line)) pendingCommand = command;
+        return false;
+    }
     if (!strcmp(line,"@QM")) {
         summaryRequested = true;
         return false;

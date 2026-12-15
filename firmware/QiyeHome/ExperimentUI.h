@@ -344,7 +344,7 @@ static void formatSummary(char (&frame)[192]) {
     const unsigned day = board_clock::validEpoch(now) ? localDay(now) : 0;
     unsigned pending = 0;
     for (unsigned i=0; i<tasks.count; ++i) pending += !tasks.items[i].done;
-    int used=snprintf(frame,sizeof(frame),"@QM2|%u|%u|%u|%u|%u|%u|%u|%u|%u|%u",
+    int used=snprintf(frame,sizeof(frame),"@QM3|%u|%u|%u|%u|%u|%u|%u|%u|%u|%u",
         day,unsigned(memory.days),memory.consecutive(now),memory.energy(now),
         unsigned(memory.sessions),unsigned(memory.focusSeconds),unsigned(focusWeek.secondsOn(day)),
         pending,unsigned(timer.state),timer.active() ? unsigned((timer.remaining+999)/1000) : 0);
@@ -2369,6 +2369,29 @@ static void captureMotion(uint32_t now) {
         updateLabel(clockCaption,label);
     }
 }
+static void applyAgentCommand() {
+    auto &cmd = workbench::pendingCommand;
+    if (!cmd.id) return;
+    static unsigned lastId;
+    static const char *result;
+    if (cmd.id != lastId) {
+        lastId = cmd.id;
+        result = "busy";
+        if (!pageHasDraft() && !reminderOverlay && !desk_motion::recording) {
+            advance();
+            const time_t now = time(nullptr);
+            result = cmd.apply(tasks, timer, board_clock::validEpoch(now) ? now : 0, millis(), saveTasks);
+            if (!strcmp(result, "ok")) {
+                if (cmd.op == 'F') timerTaskId = gapLeft = 0;
+                if (cmd.op != 'A' && (page == Home || page == Tasks)) page = Focus;
+                if (page == Home || page == Tasks || page == Focus || page == Gap || page == Facts)
+                    render();
+            }
+        }
+    }
+    Serial.printf("@QA1|%08x|%s\n", cmd.id, result);
+    cmd.id = 0;
+}
 inline void poll() {
     server.handleClient();
     if (workbench::hostEpoch) {
@@ -2377,6 +2400,7 @@ inline void poll() {
         if (!board_clock::validEpoch(time(nullptr)) && board_clock::setUnixTime(supplied) && !pageHasDraft())
             render();
     }
+    applyAgentCommand();
     if (workbench::summaryRequested) {
         workbench::summaryRequested = false;
         char frame[192];

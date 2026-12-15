@@ -5,10 +5,11 @@ import os
 import re
 import sys
 import time
-from datetime import date, timedelta
-from urllib.request import Request, urlopen
+from datetime import date, datetime, timedelta
+from urllib.error import HTTPError
 
 import pc_companion as pc
+from agent_actions import BEIJING, ERRORS, Model, prepare
 
 
 def duration(seconds):
@@ -194,26 +195,6 @@ def local_choice(question):
                  if any(word in question.lower() for word in words)), None)
 
 
-def model_choices(question):
-    base = os.environ["QIYE_LLM_BASE_URL"].rstrip("/")
-    payload = {
-        "model": os.environ["QIYE_LLM_MODEL"],
-        "messages": [
-            {"role": "system", "content": "按提问顺序为每项问题选择只读工具。相同工具只选一次。不能执行操作。不支持的请求不要调用工具。天气仅支持杭州实况和今明后三天。"},
-            {"role": "user", "content": question},
-        ],
-        "tools": [{"type": "function", "function": {
-            "name": name, "description": spec[0], "parameters": {"type": "object", "properties": {}}
-        }} for name, spec in TOOLS.items()],
-    }
-    request = Request(base + "/chat/completions", json.dumps(payload).encode(),
-                      {"Content-Type": "application/json", "Authorization": "Bearer " + os.environ["QIYE_LLM_API_KEY"]})
-    with urlopen(request, timeout=10) as response:
-        calls = json.load(response)["choices"][0]["message"].get("tool_calls")
-    names = [call["function"]["name"] for call in calls or []]
-    return [name for name in names if name in TOOLS]
-
-
 def latest_summary(db, after=0):
     row = db.execute("SELECT received,summary FROM device WHERE id=1").fetchone()
     if row and row[0] > after and time.time() - row[0] <= 10:
@@ -245,11 +226,31 @@ def read_tool(name, question, db, data):
 
 
 class Session:
-    """Remember topic names between questions, never the transcript or results."""
+    """One in-memory proposal. A new question or confirmation consumes it."""
     def __init__(self):
         self.topics = ()
+        self.pending = []
+
+    def execute(self, db, after=0):
+        actions, self.pending = self.pending, []
+        if not actions:
+            return "没有待确认的操作。"
+        data = latest_summary(db, after)
+        if not data or not data.get("actions"):
+            return "未执行。请连接设备并使用支持控制的新版固件。"
+        results = []
+        for i, action in enumerate(actions):
+            result = pc.send_command(db, action.payload)
+            if result != "ok":
+                results.append(f"未确认 · {action.label}\n{ERRORS.get(result, '设备未接受此操作')}。")
+                if i + 1 < len(actions):
+                    results.append("后续操作已停止。")
+                break
+            results.append(f"已执行 · {action.label}")
+        return "\n".join(results)
 
     def ask(self, question, db, use_model=False, after=0):
+        self.pending = []
         short = question.strip(" ？?。呢呀啊")
         if short in ("明天", "那明天", "后天", "那后天") and "get_weather" in self.topics:
             question = short.lstrip("那") + "杭州天气"
@@ -266,17 +267,44 @@ class Session:
             if name:
                 matches.setdefault(name, part)
         names = list(matches)
+        actions = []
+        note = ""
         if use_model:
+            model = Model.configured() if use_model is True else use_model
             try:
-                names = model_choices(question)
-            except (OSError, KeyError, ValueError, IndexError, TypeError):
-                print("模型服务不可用，已改用本地匹配。", file=sys.stderr)
+                if not model:
+                    return "未配置模型。可在问答窗口接入 DeepSeek，或设置 DEEPSEEK_API_KEY。"
+                steps, clarification = model.plan(question, TOOLS)
+                if clarification:
+                    return "未执行操作。\n" + clarification
+                names = [step["name"] for step in steps if step["name"] in TOOLS]
+                now = datetime.now(BEIJING)
+                try:
+                    actions = list(dict.fromkeys(prepare(step, now) for step in steps if step["name"] not in TOOLS))
+                except ValueError as error:
+                    return f"未执行操作。{error}"
+            except HTTPError as error:
+                note = {401: "API Key 无效", 402: "模型账户余额不足", 429: "模型请求过于频繁"}.get(
+                    error.code, f"模型请求失败（HTTP {error.code}）")
+            except (OSError, KeyError, ValueError, IndexError, TypeError, AttributeError):
+                note = "模型服务不可用或未返回完整计划"
         self.topics = tuple(dict.fromkeys(names))
-        if not self.topics:
+        if not self.topics and not actions and not note:
             return "可以问我今日简报、近七天专注、奶蛙心情、专注时间、待办数量、电脑占用、工作台任务或杭州当前天气。"
-        needs_device = any(key in DEVICE_TOOLS or key == "get_briefing" for key in self.topics)
+        needs_device = actions or any(key in DEVICE_TOOLS or key == "get_briefing" for key in self.topics)
         data = latest_summary(db, after) if needs_device else None
         results = [read_tool(key, matches.get(key, question), db, data) for key in self.topics]
+        if note:
+            results.insert(0, note + "。仅使用本地查询，未执行操作。")
+        if actions:
+            results.append("计划预览 · 尚未执行")
+            results.extend(f"{i}. {a.label}" for i, a in enumerate(actions, 1))
+            if not data:
+                results.append("请连接屏幕后重新发送。")
+            elif not data.get("actions"):
+                results.append("当前固件只支持查询，更新固件后可执行。")
+            else:
+                self.pending = actions
         return "\n".join(dict.fromkeys(results))
 
 
@@ -287,17 +315,21 @@ def answer(question, db, use_model=False, after=0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("question", nargs="?")
-    parser.add_argument("--model", action="store_true", help="将问题交给配置的模型选择查询工具")
+    parser.add_argument("--model", action="store_true", help="使用模型查询或生成设备操作计划")
     args = parser.parse_args()
     db = pc.database()
+    session = Session()
+    def interact(question):
+        print(session.ask(question, db, args.model))
+        if session.pending and sys.stdin.isatty() and input("输入「执行」确认，回车取消 › ").strip() == "执行":
+            print(session.execute(db))
     if args.question:
-        print(answer(args.question, db, args.model))
+        interact(args.question)
         return
     print("栖页问答    输入问题，按回车查询。直接回车退出。")
     print("今日简报  近七天专注  奶蛙心情怎么样？  还有几件待办？  电脑忙吗？")
-    session = Session()
     while question := input("› ").strip():
-        print(session.ask(question, db, args.model))
+        interact(question)
 
 
 if __name__ == "__main__":
