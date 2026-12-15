@@ -1,5 +1,7 @@
 # B · 环境感知引擎
 
+**交付分支 `feature/context-engine`** · [GitHub Desktop 操作步骤](../../CONTRIBUTING.md)。已交的源码已入库，下方保留阶段目标和示例，只提交后续改动。
+
 [分步提示词参考](AI_PROMPT.md) · [输入样例](../contracts/examples/input.jsonl) · [预期输出](../contracts/examples/context.jsonl) · [快速自测](ACCEPTANCE.md)
 
 **12 月 16 日交首版，12 月 18 日交完整模块。** 只在 `modules/context_engine/` 开发。按[快照接口 v1.0](INTERFACE.md)提供 `ContextEngine.update(sample)` 和逐行 JSON 输出。提醒策略、串口和设备反馈由整合人负责。
@@ -38,4 +40,4 @@ python -m modules.context_engine.context_engine --live --once
 
 ## 完成后怎么交
 
-回放一次空闲与恢复，跟踪一个自己启动的测试程序，看退出事件是否只出现一次。把模块源码压缩包和启动方法发给整合人，说明遗留问题即可。无需 PR、主板、模型密钥或额外测试报告。
+回放一次空闲与恢复，跟踪一个自己启动的测试程序，看退出事件是否只出现一次。推送到 `feature/context-engine` 后告诉整合人改了什么、如何试和遗留问题。无需额外报告。

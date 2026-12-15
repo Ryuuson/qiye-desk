@@ -1,0 +1,2 @@
+# start.bat 必须保持 Windows CRLF 字节，禁止 Git 做换行规范化
+start.bat -text

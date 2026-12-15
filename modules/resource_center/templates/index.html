@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>栖页 · 资源管理中心</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <h1>栖页 · 资源管理中心</h1>
+    <p>图片 → 预览首页 → 导出 qiye-resources.zip · 支持重新导入、角色与工具箱</p>
+  </div>
+  <div class="topbar-actions">
+    <span id="globalMessage" class="message" role="status"></span>
+    <button id="exportBtn" class="primary">导出资源包</button>
+    <a id="downloadLink" class="ghost hidden" href="/api/download">下载 ZIP</a>
+  </div>
+</header>
+
+<main class="columns">
+  <section class="col left">
+    <div class="card">
+      <h2>1 · 添加图片</h2>
+      <div id="dropzone" class="dropzone" tabindex="0">
+        <p><strong>把 PNG / JPEG 拖进来</strong>，或点击选择文件</p>
+        <p class="hint">可多选。原图只读，副本和产物都放在模块自己的 out/ 目录。</p>
+        <input id="fileInput" type="file" accept=".png,.jpg,.jpeg,image/png,image/jpeg" multiple hidden>
+      </div>
+      <ul id="imageList" class="image-list"></ul>
+      <p id="emptyHint" class="hint">还没有图片，请先添加至少一张。</p>
+    </div>
+
+    <div class="card">
+      <h2>2 · 调整裁剪框</h2>
+      <div id="cropPanel" class="crop-panel">
+        <div id="cropStage" class="crop-stage">
+          <img id="cropSource" alt="原图（已按 EXIF 方向校正）">
+          <div id="cropBox" class="crop-box"><span class="crop-ratio">3∶2</span></div>
+        </div>
+        <div class="crop-controls">
+          <label>裁剪范围
+            <input id="cropSize" type="range" min="10" max="100" value="100">
+          </label>
+          <button id="cropReset" class="ghost">重置为居中最大</button>
+        </div>
+        <p id="cropInfo" class="hint">选择一张图片后，拖动裁剪框或拉动滑块；方向键可微调。</p>
+      </div>
+      <p id="cropEmpty" class="hint">先在左侧列表里选中一张图片。</p>
+    </div>
+
+    <div class="card">
+      <h2>3 · 主题与包名</h2>
+      <div class="theme-grid">
+        <label>背景色 <input type="color" id="bgColor"><input type="text" id="bgHex" maxlength="7" spellcheck="false"></label>
+        <label>前景色 <input type="color" id="fgColor"><input type="text" id="fgHex" maxlength="7" spellcheck="false"></label>
+        <label>强调色 <input type="color" id="acColor"><input type="text" id="acHex" maxlength="7" spellcheck="false"></label>
+      </div>
+      <label class="name-row">包名 <input type="text" id="packName" maxlength="32"></label>
+      <p class="hint">改颜色或换封面会立刻刷新右侧预览。透明区域用背景色填充，所以改背景色会重算导出图。</p>
+    </div>
+
+    <div class="card">
+      <h2>4 · 导入资源包</h2>
+      <div class="import-row">
+        <button id="importBtn" class="ghost">选择 qiye-resources.zip</button>
+        <input id="importInput" type="file" accept=".zip,application/zip" hidden>
+      </div>
+      <p class="hint">重新打开之前导出的包，保留相册顺序、壁纸、主题、角色与工具箱。无效包不会改动当前内容。</p>
+    </div>
+  </section>
+
+  <section class="col right">
+    <div class="card">
+      <div class="card-head">
+        <h2>首页预览 · 480 × 320</h2>
+        <div class="switch">
+          <button id="modeCss" class="chip active">页面预览</button>
+          <button id="modeServer" class="chip">服务端渲染</button>
+        </div>
+      </div>
+      <div class="preview-wrap">
+        <div id="homeStage" class="home-stage"></div>
+        <img id="serverPreview" class="server-preview hidden" alt="服务端渲染的首页预览" width="480" height="320">
+      </div>
+      <p class="hint">封面只在左侧 204 × 188 时钟卡内等比铺满、居中裁切，不透明度约 45%；时间和角色是占位内容，不会写进导出的 PNG。</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>相册轮播 · 完整 3∶2</h2>
+        <span id="albumIndex" class="hint"></span>
+      </div>
+      <img id="albumImage" class="album-image" alt="相册当前图片" width="480" height="320">
+      <div class="album-controls">
+        <button id="albumPrev" class="ghost">上一张</button>
+        <button id="albumPlay" class="ghost">播放</button>
+        <button id="albumNext" class="ghost">下一张</button>
+      </div>
+      <p class="hint">相册显示完整的 480 × 320 图片，和 ZIP 里的内容一致；播放每 10 秒切换，与实机相册一致。</p>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>角色 · 奶蛙六组动画</h2>
+        <span id="petStatus" class="hint">未添加角色</span>
+      </div>
+      <div class="pet-buttons">
+        <button id="petBuiltin" class="ghost">使用内置奶蛙</button>
+        <button id="petUpload" class="ghost">选择角色目录</button>
+        <button id="petRemove" class="ghost hidden">移除角色</button>
+        <input id="petDirInput" type="file" webkitdirectory multiple hidden>
+      </div>
+      <div id="petPanel" class="pet-panel hidden">
+        <div id="petTabs" class="pet-tabs"></div>
+        <div class="pet-stage">
+          <img id="petFrame" alt="角色当前帧" width="96" height="104">
+          <div class="pet-side">
+            <button id="petPlay" class="ghost">暂停</button>
+            <p id="petInfo" class="hint"></p>
+          </div>
+        </div>
+        <p id="petLicense" class="hint"></p>
+      </div>
+      <p class="hint">预览按 BGRA→RGBA 正确转换通道；导出时原样保留帧字节、许可与来源。无角色时完整流程仍可用。</p>
+    </div>
+
+    <div class="card">
+      <h2>工具箱 · 餐饮与签文</h2>
+      <div class="toolbox-grid">
+        <div class="toolbox-col">
+          <h3>餐饮选项</h3>
+          <ul id="mealsList" class="toolbox-list"></ul>
+          <div class="toolbox-add"><input id="mealsInput" type="text" maxlength="32" placeholder="新增餐饮，≤32 字"><button data-kind="meals" class="ghost add-btn">添加</button></div>
+        </div>
+        <div class="toolbox-col">
+          <h3>签文</h3>
+          <ul id="slipsList" class="toolbox-list"></ul>
+          <div class="toolbox-add"><input id="slipsInput" type="text" maxlength="32" placeholder="新增签文，≤32 字"><button data-kind="slips" class="ghost add-btn">添加</button></div>
+        </div>
+      </div>
+      <p class="hint">空列表表示使用设备默认值。每项 1–32 字符，自动去重；可编辑、排序、删除。</p>
+    </div>
+
+    <div class="card">
+      <h2>导出结果</h2>
+      <p id="exportInfo" class="hint">点击导出后，这里显示清单和自测命令。内容变化后旧结果会自动清除。</p>
+      <pre id="manifestView" class="manifest hidden"></pre>
+      <code id="checkCommand" class="command hidden"></code>
+    </div>
+  </section>
+</main>
+
+<script id="bootstrap" type="application/json">{{ bootstrap | safe }}</script>
+<script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

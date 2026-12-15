@@ -6,14 +6,14 @@
 
 **开发参考**　[A · 资源中心分步提示词](modules/resource_center/AI_PROMPT.md) · [B · 环境引擎分步提示词](modules/context_engine/AI_PROMPT.md)
 
-A 在已有首版源码上继续，先修导出再做导入。B 先用四条样例跑通事件，再接入 Windows 采集。每个阶段都给出了操作示例和预期结果，可按进度选用。
+A、B 已交源码，继续在各自分支上更新。A 重点核对资源预览和导入导出，B 重点验证 Windows 采集与事件。每个阶段都给出了操作示例和预期结果，可按进度选用。
 
 | 负责人 | 12 月 16 日首版 | 12 月 18 日交付 |
 | --- | --- | --- |
 | [A · 资源管理中心](modules/resource_center/TASKS.md) | [#1 图片裁剪和预览已基本通过](https://github.com/Ryuuson/qiye-desk/issues/1) | [#2 首版修复、ZIP 导入、角色和工具箱](https://github.com/Ryuuson/qiye-desk/issues/2) |
 | [B · 环境感知引擎](modules/context_engine/TASKS.md) | [#3 应用分类、空闲与全屏](https://github.com/Ryuuson/qiye-desk/issues/3) | [#4 进程跟踪、统计和去重](https://github.com/Ryuuson/qiye-desk/issues/4) |
 
-点自己的任务单，按现有分工继续。**直接把模块源码包和启动方法发给整合人即可。** 无需仓库写权限、PR、开发板或模型密钥。已有分支可继续用。整合人负责设备测试和最终合并。
+**A 用 `feature/resource-center`，B 用 `feature/context-engine`。** [GitHub Desktop 操作步骤](CONTRIBUTING.md) · 修改自己的模块，提交并推送后通知整合人。无需重发源码 ZIP 或开 PR。整合人负责合并到 main 和设备测试。
 
 [组内分工](组内开发说明.md) · [交付方式](CONTRIBUTING.md) · [公共接口 v1.0](modules/contracts/README.md) · [整合进度 #5](https://github.com/Ryuuson/qiye-desk/issues/5)
 
@@ -32,6 +32,6 @@ A 在已有首版源码上继续，先修导出再做导入。B 先用四条样�
 | 了解固件与电脑助手 | [设备使用与构建](firmware/README.md) · [源码入口](firmware/QiyeHome/README.md) · [电脑助手](firmware/pc_companion.py) |
 | 复用角色和实验 | [奶蛙帧表](firmware/角色页面与TF资源说明.md) · [原始记录](firmware/.debug-tools/motion.csv) · [判定逻辑](firmware/QiyeHome/MotionGesture.h) |
 | 送印和装配 | [配色与打印要求](hardware/enclosure/栖页-两款外壳-PLA送印/00_配色与打印要求.pdf) · [装配顺序](hardware/enclosure/当前设计说明.md) |
-| 更新或提交 | [GitHub Desktop 操作与 PR 要求](CONTRIBUTING.md) · [任务列表](https://github.com/Ryuuson/qiye-desk/issues) |
+| 更新或提交 | [GitHub Desktop 分支交付](CONTRIBUTING.md) · [任务列表](https://github.com/Ryuuson/qiye-desk/issues) |
 
 当前任务以两份任务单和本页日期为准。HTML 演示克隆后用浏览器打开。历史设计与周报可从 [12 月 14 日快照](https://github.com/Ryuuson/qiye-desk/tree/45d3ca60dde1199616de23d500c51177ea367404) 查阅。打印母版由外壳负责人管理，设备私有配置留在本地。
