@@ -126,12 +126,29 @@ def recent_weather(db, since=0):
         return row[0], (current, {int(day): values for day, values in daily.items()})
 
 
-def policy_frame(row):
-    """Send just the interruption policy, never the application or raw events."""
-    if row["version"] != "1.0" or type(row["fullscreen"]) is not bool:
-        raise ValueError("unsupported context")
-    quiet = row["fullscreen"] or row["activity"] in ("idle", "meeting")
-    return b"@QF|1\n" if quiet else b"@QF|0\n"
+class ActivityGate:
+    """After idle, wait for evidence of continued input before resuming cues."""
+    def __init__(self):
+        self.waiting = False
+        self.first_input = None
+
+    def frame(self, row):
+        if row["version"] != "1.0" or type(row["fullscreen"]) is not bool:
+            raise ValueError("unsupported context")
+        if row["activity"] == "idle":
+            self.waiting = True
+            self.first_input = None
+        elif self.waiting:
+            # Repeated samples after a single mouse bump have the same estimated
+            # last input time, apart from one second of integer rounding.
+            last_input = row["ts"] - row["idle_seconds"]
+            if self.first_input is None:
+                self.first_input = last_input
+            elif last_input - self.first_input >= 2:
+                self.waiting = False
+                self.first_input = None
+        quiet = self.waiting or row["fullscreen"] or row["activity"] == "meeting"
+        return b"@QF|1\n" if quiet else b"@QF|0\n"
 
 
 WATCH_EVENTS = {"job_started": "running", "job_ended": "done", "job_failed": "failed"}
@@ -159,6 +176,7 @@ class NoticePolicy:
 
 
 def context_records(stream, live):
+    gate = ActivityGate()
     last_ts = None
     last_job = None
     rest_sent = False
@@ -167,15 +185,15 @@ def context_records(stream, live):
             row = json.loads(line)
             if live and (row["mode"] != "live" or abs(time.time() - row["ts"]) > 5):
                 continue
-            policy = policy_frame(row)
             ts = row["ts"]
             if last_ts is not None and ts <= last_ts:
                 continue
+            events = row["events"]
+            policy = gate.frame(row)
             if last_ts is not None and ts - last_ts > 60:
                 rest_sent = False
                 last_job = None
             last_ts = ts
-            events = row["events"]
             if row["activity"] == "idle" or row["active_minutes"] < 30:
                 rest_sent = False
             rest = "continuous_work" in events and not rest_sent and policy == b"@QF|0\n"
@@ -194,38 +212,51 @@ def policy_demo():
     """Run synthetic v1 snapshots through the live rules, without opening a port or database."""
     examples = ROOT.parent / "modules/contracts/examples/context.jsonl"
     base = json.loads(examples.read_text(encoding="utf-8").splitlines()[0])
+    # Description, device timer, activity, minutes active, seconds idle, events.
     steps = [
-        ("电脑开始任务", 0, "coding", 28, ["job_started"]),
-        ("屏幕开始专注", 1, "coding", 29, []),
-        ("连续使用满半小时", 1, "coding", 30, ["continuous_work"]),
-        ("专注暂停，电脑任务结束", 2, "coding", 30, ["job_ended"]),
-        ("收到重复结束事件", 2, "coding", 30, ["job_ended"]),
-        ("专注结束，用户离开", 0, "idle", 0, ["idle_started"]),
-        ("用户返回", 0, "coding", 0, ["returned"]),
-        ("再次连续使用半小时", 0, "coding", 30, ["continuous_work"]),
-        ("重复半小时事件", 0, "coding", 30, ["continuous_work"]),
+        ("电脑开始任务", 0, "coding", 28, 0, ["job_started"]),
+        ("屏幕开始专注", 1, "coding", 29, 0, []),
+        ("连续使用满半小时", 1, "coding", 30, 0, ["continuous_work"]),
+        ("专注暂停，电脑任务结束", 2, "coding", 30, 0, ["job_ended"]),
+        ("收到重复结束事件", 2, "coding", 30, 0, ["job_ended"]),
+        ("专注结束，电脑空闲满 5 分钟", 0, "idle", 0, 300, ["idle_started"]),
+        ("碰了一下鼠标", 0, "coding", 0, 0, ["returned"]),
+        ("2 秒后没有新输入", 0, "coding", 0, 2, []),
+        ("继续无输入，再次空闲满 5 分钟", 0, "idle", 0, 300, ["idle_started"]),
+        ("开始打字", 0, "coding", 0, 0, ["returned"]),
+        ("2 秒后仍在打字", 0, "coding", 0, 0, []),
+        ("再次连续使用半小时", 0, "coding", 30, 0, ["continuous_work"]),
+        ("重复半小时事件", 0, "coding", 30, 0, ["continuous_work"]),
     ]
+    # Skip uneventful intervals while keeping the idle clock in real seconds.
     samples = []
-    for i, (_, _, activity, minutes, events) in enumerate(steps):
-        samples.append(json.dumps(dict(base, ts=base["ts"] + i * 2, activity=activity,
-                                       active_minutes=minutes, idle_seconds=300 if activity=="idle" else 0,
-                                       events=events)))
+    ts = base["ts"]
+    previous_idle = 0
+    for _, _, activity, minutes, idle, events in steps:
+        ts += max(2, idle - previous_idle)
+        previous_idle = idle
+        samples.append(json.dumps(dict(base, ts=ts, activity=activity,
+                                       active_minutes=minutes, idle_seconds=idle, events=events)))
     rules = NoticePolicy()
+    resumes = returns = 0
     print("栖页提醒策略回放 · 合成样例 · 时间已压缩 · 不连接设备")
     for i, (step, record) in enumerate(zip(steps, context_records(samples, live=False))):
-        description, timer, _, _, _ = step
+        description, timer, activity, _, _, events = step
+        returns += "returned" in events
         policy, rest, jobs = record
         rules.observe_timer(timer, i * 2)
         was_quiet = rules.quiet
         frame = rules.decide(policy + (b"@QR|30\n" if rest else b""), i * 2)
         if rules.quiet:
-            message = "专注静默" if timer else "离开静默"
+            message = "专注静默" if timer else ("电脑空闲，静默" if activity == "idle" else "等待后续输入")
         elif was_quiet:
+            resumes += 1
             message = "解除静默，设备可合并提示未读动态"
         else:
             message = "提示休息" if b"@QR" in frame else "无额外提示"
         job = " · 上报 " + ", ".join(jobs) if jobs else ""
         print(f"{i+1:02d}  {description}  →  {message}{job}")
+    print(f"本组合成样例中，系统从空闲恢复 {returns} 次，助手解除静默 {resumes} 次。")
 
 
 class ContextReader:
@@ -339,7 +370,7 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     commands = cli.add_subparsers(dest="action", required=True)
     commands.add_parser("preview")
-    commands.add_parser("policy-demo", help="离线演示专注、离开、返回和重复事件")
+    commands.add_parser("policy-demo", help="离线演示专注、电脑空闲、鼠标误碰和持续输入")
     commands.add_parser("context-preview", help="从标准输入读取环境 JSONL，预览静默策略，不打开串口")
     commands.add_parser("hook")
     commands.add_parser("config")
