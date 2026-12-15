@@ -26,7 +26,7 @@ LV_FONT_DECLARE(qiye_digits);
 
 namespace desk_home {
 enum Page { Home, Tasks, Focus, Settings, History, Calendar, Editor, Connect, DeleteConfirm, Assistant,
-            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, Album, Facts, WeatherDetails };
+            Network, NetworkPassword, ClockSettings, AudioSettings, TouchCheck, Workbench, Fortune, Toolbox, ToolPlay, WeekView, Gap, PcEvents, PetDiary, PetProfile, PetDay, Album, Facts, WeatherDetails };
 static Page page = Home;
 static qiye::FocusTimer timer;
 static qiye::SavedState saved;
@@ -743,6 +743,53 @@ static void openPetDiary(lv_event_t *) {
     page=PetDiary;
     render();
 }
+static const char *diaryPeriods[]={"凌晨","上午","下午","晚上"};
+static uint32_t diaryDay;
+static void openDiaryDay(lv_event_t *e) {
+    diaryDay=eventValue(e);
+    page=PetDay;
+    render();
+}
+static void petDayPage() {
+    const auto today=localDay(time(nullptr));
+    const auto *entry=memory.on(diaryDay);
+    const time_t stamp=time_t(diaryDay)*86400;
+    tm date{};
+    localtime_r(&stamp,&date);
+    char title[44];
+    snprintf(title,sizeof(title),"%d 月 %d 日",date.tm_mon+1,date.tm_mday);
+    text(body,title,20,16,130);
+    auto prev=button("前一天",153,6,88,44,openDiaryDay,diaryDay-1);
+    auto next=button("后一天",248,6,88,44,openDiaryDay,diaryDay+1);
+    if (diaryDay<=today-6) lv_obj_add_state(prev,LV_STATE_DISABLED);
+    if (diaryDay>=today) lv_obj_add_state(next,LV_STATE_DISABLED);
+    styleButton(button("回日记",345,6,119,44,navigate,PetDiary),ButtonTone::Ghost);
+    auto card=panel(body,16,59,448,191,paper,16);
+    const int x[]={17,93,213,305};
+    const char *labels[]={"时段","初次见面","专注","专注时长"};
+    for (int i=0;i<4;++i) colorText(text(card,labels[i],x[i],11,114),muted);
+    unsigned sessions=0,seconds=0;
+    for (int i=0;i<4;++i) {
+        const auto part=entry ? entry->periods[i] : qiye::Companion::Period{};
+        const int y=49+35*i;
+        text(card,diaryPeriods[i],x[0],y,63);
+        char at[16]="--";
+        if (part.greeting) formatReminder(part.greeting,at,sizeof(at),"%H:%M");
+        colorText(text(card,at,x[1],y,110),part.greeting ? signal : muted);
+        auto count=text(card,"--",x[2],y,88);
+        auto duration=text(card,"--",x[3],y,136);
+        if (part.count) {
+            lv_label_set_text_fmt(count,"%u 次",part.count);
+            lv_label_set_text_fmt(duration,"%u 分 %02u 秒",unsigned(part.seconds/60),unsigned(part.seconds%60));
+        }
+        sessions+=part.count;
+        seconds+=part.seconds;
+    }
+    auto summary=text(body,"这一天还没有相伴记录",25,273,438);
+    if (sessions) lv_label_set_text_fmt(summary,"陪你专注 %u 次，共 %u 分 %02u 秒",sessions,seconds/60,seconds%60);
+    else if (entry) updateLabel(summary,"见过面啦，这一天还没有专注记录");
+    colorText(summary,muted);
+}
 static void petDiaryPage() {
     text(body,"相伴日记",16,15,152);
     styleButton(button("返回桌面",348,6,116,44,navigate,Home),ButtonTone::Ghost);
@@ -754,9 +801,8 @@ static void petDiaryPage() {
     }
     const auto today = localDay(now);
     auto card=panel(body,16,55,448,206,paper,16);
-    const char *periods[]={"凌晨","上午","下午","晚上"};
     for (int j=0; j<4; ++j)
-        colorText(text(card,periods[j],14,50+37*j,56),muted);
+        colorText(text(card,diaryPeriods[j],14,50+37*j,56),muted);
     unsigned days = 0;
     for (int i=0; i<7; ++i) {
         const unsigned visits = petWeek.visits(today-6+i);
@@ -773,11 +819,16 @@ static void petDiaryPage() {
         colorText(label,i==6 ? signal : muted);
         for (int j=0; j<4; ++j)
             panel(card,x+5,50+37*j,41,24,visits & (1u<<j) ? IndustrialOrange : surface,7);
+        auto column=panel(card,x,4,51,193,0,9);
+        lv_obj_set_style_bg_opa(column,LV_OPA_TRANSP,0);
+        lv_obj_set_style_bg_opa(column,LV_OPA_10,LV_STATE_PRESSED);
+        lv_obj_add_flag(column,LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_event_cb(column,openDiaryDay,LV_EVENT_CLICKED,reinterpret_cast<void *>(uintptr_t(today-6+i)));
     }
     auto summary=text(body,"",138,15,202);
     lv_label_set_text_fmt(summary,"近七天见面 %u 天",days);
     colorText(summary,muted);
-    auto hint=text(body,"摸摸头，点亮当前时段",22,279,262);
+    auto hint=text(body,"点日期看见面和专注记录",22,279,269);
     colorText(hint,muted);
     button("成长记录",300,269,164,44,navigate,PetProfile,true);
 }
@@ -1844,7 +1895,7 @@ static void render() {
     const bool fullScreen = page == Editor || page == NetworkPassword || page == ClockSettings || page == TouchCheck ||
                             page == Fortune || page == Toolbox || page == ToolPlay || page == WeekView || page == Gap ||
                             page == PcEvents || page == PetDiary || page == PetProfile || page == Album || page == Facts ||
-                            page == WeatherDetails;
+                            page == WeatherDetails || page == PetDay;
     notice = text(body, "", 236, 10, 228, &qiye_meta);
     if (fullScreen || page == Home || page == Tasks || page == Focus || page == Assistant || page == Workbench) {
         lv_obj_add_flag(notice, LV_OBJ_FLAG_HIDDEN);
@@ -1869,6 +1920,7 @@ static void render() {
         case Workbench: workbenchPage(); break;
         case PcEvents: pcEventsPage(); break;
         case PetDiary: petDiaryPage(); break;
+        case PetDay: petDayPage(); break;
         case PetProfile: petProfilePage(); break;
         case Album: albumPage(); break;
         case Facts: factsPage(); break;

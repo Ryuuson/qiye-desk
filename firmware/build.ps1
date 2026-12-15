@@ -1,3 +1,4 @@
+param([switch]$CheckOnly)
 $ErrorActionPreference = 'Stop'
 $buildRoot = $PSScriptRoot
 $temporaryDrive = $null
@@ -36,11 +37,17 @@ try {
     if (!(Test-Path -LiteralPath $cli)) {
         $cli = (Get-Command arduino-cli.exe -ErrorAction Stop).Source
     }
-    & $cli compile --library $sensorLib --fqbn $board --build-property build.flash_freq=40m --build-path $cache --output-dir $output $project
+    $exportArgs = @()
+    if (!$CheckOnly) { $exportArgs = @('--output-dir', $output) }
+    & $cli compile --library $sensorLib --fqbn $board --build-property build.flash_freq=40m --build-path $cache @exportArgs $project
     if ($LASTEXITCODE -ne 0) {
         throw "Compilation failed with exit code $LASTEXITCODE"
     }
-    Write-Host "Firmware output: $(Join-Path $PSScriptRoot 'build')"
+    if ($CheckOnly) {
+        Write-Host 'Compile check complete. No firmware exported.'
+    } else {
+        Write-Host "Firmware output: $(Join-Path $PSScriptRoot 'build')"
+    }
 }
 finally {
     $env:ARDUINO_DIRECTORIES_DATA = $previousData

@@ -78,6 +78,7 @@ python -m venv .venv
 - 见面天数按日期去重，连续天数在隔日未打招呼后重算。三天成为「好朋友」，七天成为「老朋友」。
 - 心情条由互动和专注驱动。新时段第一次摸头加 30，专注不足十分钟加 12，十分钟及以上加 35，上限 100。每满三小时减半。心情影响成长页表情和桌面自主回应。结束专注十分钟内再次摸头，会得到休息提示。
 - 卡内 `/qiye/companion.csv` 每行存 Unix 秒和本次专注秒数，以逗号分隔。秒数为 0 表示摸头。开机按记录恢复，原有 `/qiye/pet` 目录保持独立。未挂载时只在当前开机期间更新。提前结束按实际时长记录，演示计时不计入。
+- 在相伴日记点日期或下方色块，可打开[单日详情](相伴单日.png)。四个时段分别显示该时段第一次摸头的时间、结束的专注次数和累计时长。跨时段的专注按结束时刻归类，翻页只读取最近七天的内存汇总。
 - 运行 `python firmware/.debug-tools/zig-cache/landscape-render.py ui diary` 可在已有模拟环境中检查写入、重读、日记和成长页。
 
 ## 屏幕查数据与语音查询
@@ -215,6 +216,8 @@ Hook 在本机读取事件，数据库 `%LOCALAPPDATA%\Qiye\workbench.db` 只记
 对话协议和激活复用 [Xiaozhi Arduino](https://github.com/coloz/xiaozhi-arduino/tree/23526e5e02f432ef92a3b3fc95dad5b51288ecac)。工程仍使用原有的 ES8311 和 I²S 驱动。仓库已带语音库。缺失时可从根目录运行 `python firmware/install_voice_libs.py` 恢复固定版本。
 
 ## 重新编译
+
+在构建命令末尾加 `-CheckOnly` 可只检查编译，保留 `firmware/build` 里上一次导出的固件。需要更新实机时执行不带该参数的构建命令。
 
 组员开发资源中心与环境引擎无需编译固件。整合人先安装 Windows Arduino CLI 并加入 PATH。首次安装 ESP32 核心需要联网。以下命令从仓库根目录运行。
 

@@ -6,6 +6,19 @@ namespace qiye {
 // A visit is the first touch in a six-hour slot. Focus uses actual seconds.
 // Replay the same events on startup so the diary and the pet agree.
 struct Companion {
+    struct Period {
+        uint32_t greeting=0, seconds=0;
+        unsigned count=0;
+    };
+    struct Day {
+        uint32_t key=0;
+        Period periods[4];
+    };
+    Day recent[7]{};
+    const Day *on(uint32_t day) const {
+        const auto &entry=recent[day%7];
+        return entry.key==day ? &entry : nullptr;
+    }
     const char *journal = nullptr;
     uint32_t lastVisit = 0, days = 0, streak = 0;
     uint32_t lastEvent = 0, lastFocus = 0, focusSeconds = 0, sessions = 0;
@@ -29,6 +42,14 @@ struct Companion {
     }
     void apply(uint32_t at, unsigned seconds) {
         const auto day = date(at);
+        auto &entry=recent[day%7];
+        if (entry.key!=day) entry=Day{day,{}};
+        // The CSV records the end of each focus session, including an early stop.
+        auto &period=entry.periods[((at/3600+8)%24)/6];
+        if (seconds) {
+            ++period.count;
+            period.seconds+=seconds;
+        } else if (!period.greeting) period.greeting=at;
         const unsigned gain = seconds ? (seconds >= 600 ? 35 : 12) : 30;
         excitement = energy(at) + gain;
         if (excitement > 100) excitement = 100;

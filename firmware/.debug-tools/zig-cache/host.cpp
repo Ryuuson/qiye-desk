@@ -260,11 +260,22 @@ int main(int argc, char** argv) {
         tap(173,201,650);
         assert(page==PetDiary && petWeek.visits(today)==4);
         frame("pet-diary");
+        tap(425,162);
+        assert(page==PetDay && diaryDay==today);
+        const auto &afternoon=memory.on(today)->periods[2];
+        assert(afternoon.count==1 && afternoon.seconds==1500 && afternoon.greeting==now);
+        frame("pet-day");
+        tap(195,26);
+        assert(diaryDay==today-1 && memory.on(diaryDay)->periods[2].seconds==1500);
+        tap(290,26);
+        assert(diaryDay==today && !memory.on(today-7));
+        tap(405,25);
+        assert(page==PetDiary);
         tap(382,290);assert(page==PetProfile);
         frame("pet-profile");
         char frameText[192];formatSummary(frameText);
         puts(frameText);
-        puts("PASS diary: short/long touch, TF replay, streak, mood, focus and profile");
+        puts("PASS diary: TF replay, daily periods, date navigation, mood, focus and profile");
         return 0;
     }
     if(aiDemo) {
