@@ -49,6 +49,8 @@
 
 ### 工作台和奶蛙小屋
 
+> **奶蛙动画来源**　3.5B 彩屏的奶蛙动画取自 timerring 的开源项目 [Codex 奶蛙桌宠](https://github.com/timerring/codex-pet-naiwa)。栖页从[原始动画图集](firmware/assets/pet/naifrog/spritesheet.webp)中选帧、缩放并转换为设备资源，按待机、聆听、思考、回答等状态播放。上游原创内容采用 [MIT 许可](firmware/assets/pet/naifrog/LICENSE)，其[致谢中列出的第三方素材](firmware/assets/pet/naifrog/README.md#credits--致谢)除外。
+
 | 电脑任务运行中 | 会议期间暂缓提醒 | 摇动与触摸工具箱 |
 | :---: | :---: | :---: |
 | [![电脑任务运行中](docs/images/workbench.png)](docs/images/workbench.png) | [![会议期间暂缓提醒](docs/images/meeting.png)](docs/images/meeting.png) | [![摇动与触摸工具箱](docs/images/tools.png)](docs/images/tools.png) |
