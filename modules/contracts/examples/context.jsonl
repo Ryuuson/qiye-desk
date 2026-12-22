@@ -1,0 +1,4 @@
+{"version":"1.0","ts":1800000000,"mode":"replay","activity":"coding","application":"VSCode","idle_seconds":0,"fullscreen":false,"active_minutes":0,"confidence":1,"events":[]}
+{"version":"1.0","ts":1800000300,"mode":"replay","activity":"idle","application":"VSCode","idle_seconds":300,"fullscreen":false,"active_minutes":0,"confidence":1,"events":["idle_started"]}
+{"version":"1.0","ts":1800000305,"mode":"replay","activity":"idle","application":"VSCode","idle_seconds":305,"fullscreen":false,"active_minutes":0,"confidence":1,"events":[]}
+{"version":"1.0","ts":1800000307,"mode":"replay","activity":"coding","application":"VSCode","idle_seconds":0,"fullscreen":false,"active_minutes":0,"confidence":1,"events":["returned"]}

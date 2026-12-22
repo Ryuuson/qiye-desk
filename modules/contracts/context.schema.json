@@ -1,0 +1,80 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QIYE 环境快照 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "ts",
+    "mode",
+    "activity",
+    "application",
+    "idle_seconds",
+    "fullscreen",
+    "active_minutes",
+    "confidence",
+    "events"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "ts": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "mode": {
+      "enum": [
+        "live",
+        "replay"
+      ]
+    },
+    "activity": {
+      "enum": [
+        "coding",
+        "study",
+        "office",
+        "entertainment",
+        "meeting",
+        "gaming",
+        "idle",
+        "unknown"
+      ]
+    },
+    "application": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9 ._-]{0,23}$"
+    },
+    "idle_seconds": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fullscreen": {
+      "type": "boolean"
+    },
+    "active_minutes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "confidence": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "activity_changed",
+          "idle_started",
+          "returned",
+          "continuous_work",
+          "job_started",
+          "job_ended",
+          "job_failed"
+        ]
+      },
+      "uniqueItems": true
+    }
+  }
+}

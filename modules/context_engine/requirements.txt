@@ -1,0 +1,4 @@
+# 环境引擎运行时只使用 Python 3.10+ 标准库，无需安装第三方包。
+# 下列依赖仅用于仓库公共自测 modules/contracts/check.py。
+jsonschema>=4.18,<5
+Pillow>=10,<13

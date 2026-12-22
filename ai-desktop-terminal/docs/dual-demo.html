@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>栖页 QIYE · 双机操作指南</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f2eb;color:#26241f;font:16.5px/1.65 system-ui,"Microsoft YaHei",sans-serif;margin:0 auto;padding:24px;max-width:960px}
+header,nav{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+strong{color:#aa440d}h1{font-size:clamp(24px,3.8vw,34px);margin:12px 0 6px}h2{font-size:19px;margin:0 0 10px;color:#27241e}p{margin:7px 0}
+section{background:#fffefa;border-radius:18px;padding:18px 22px;margin:14px 0;border:1px solid #ece5d8}
+article{padding:12px 0;border-bottom:1px solid #e6e0d5}article:last-child{border:0}
+button{font:inherit;cursor:pointer;border:0;border-radius:22px;padding:8px 18px;background:#27241e;color:white}
+button+button{background:#e6e0d5;color:#231f19}output{font:600 26px monospace}small{color:#645f57}
+summary{cursor:pointer;font-weight:bold;font-size:17px}details{background:#fffefa;border-radius:18px;padding:14px 20px;margin:14px 0;border:1px solid #ece5d8}
+code{background:#f1ece2;padding:2px 7px;border-radius:6px;font-size:14.5px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:8px}
+.box{background:#f8f5ee;border-radius:14px;padding:12px 15px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:8px}th,td{text-align:left;padding:7px 10px;border-bottom:1px solid #e6e0d5}
+</style>
+<header><b>QIYE 栖页　/　双机操作指南</b><nav><output id="clock">00:00</output><button id="play">开始计时</button><button id="reset">归零</button></nav></header>
+<h1>让想法落到行动，把打扰留到合适的时候</h1>
+<p><b>3.5B 彩屏（触摸 + 语音 + 电脑工作台）</b>负责捕获想法与环境免打扰；<b>4.2 寸反射屏（实体按键 + 电脑控制中心）</b>负责常显低打扰提醒与专注闭环。全程只需一台电脑和两块屏幕。</p>
+
+<section><h2>用中文管理任务</h2><p>电脑端在控制中心左侧选择设备，点顶部「任务管理」。连接 USB 即可新增、编辑或删除任务，保存后重新读取设备列表。反射屏选择局域网时会打开设备网页。两块设备分别保存任务。</p><p>彩屏手机端在任务页点手机图标，连接 QIYE-Desk（密码 qiye2026），保持连接并在浏览器打开 http://192.168.4.1/ 。</p><p>反射屏手机端与设备连接同一局域网，首页双击 BOOT，选择「网页入口」，用浏览器打开屏上地址。</p><p>请先更新对应固件。烧录前退出旧控制中心和占用串口的后台。若保存超时，先刷新列表确认结果。</p></section>
+<details open><summary>一、上台前准备（约 2 分钟，一键写入真实感历史数据）</summary>
+<div class="grid">
+  <div class="box">
+    <b>1. 电脑端启动（免安装）</b>
+    <p>解压交付包，双击 <code>01_电脑端免安装程序\栖页控制中心\栖页控制中心.exe</code>。在右上角「设置」中填写百炼 API Key，点「导入音色配置」选择自己准备的 <code>奶蛙音色配置.json</code>。</p>
+  </div>
+  <div class="box">
+    <b>2. 3.5B 彩屏 · 预置数据</b>
+    <p>用 USB 数据线连接电脑，左侧选择「3.5B 彩屏」，点「启动 USB 后台」，等彩屏数据出现后按需点<b>「预置数据」</b>：经 USB 写入近 7 天专注（今天 45 分 / 昨天 60 分）、连续相伴 7 天（老朋友 · 4 份食物）、3 项待办和「项目发布 · 就是今天」便签，<b>无需切 Wi-Fi 热点</b>。</p>
+  </div>
+  <div class="box">
+    <b>3. 4.2 寸反射屏 · 控制中心预置数据</b>
+    <p>用另一根 USB 数据线连接反射屏，在左侧选择「4.2 寸反射屏」，保持控制中心默认的<b>「USB 直连」</b>。点「刷新待办」看到 USB 已连接，再点「预置数据」。首次使用需更新 4.2 寸固件。两端预置都会替换设备记录。反射屏演示无需填写 IP 或启动网关。需要联网时，先结束专注，点「USB 配网」填写 2.4 GHz 网络名称和密码，保存后保持 USB 连接，等待反射屏重启并获取 IP。配网保留原记录。若改用局域网，在设置中取消勾选 USB 直连，双击 BOOT，在「网页入口」查看设备地址。反射屏语音仍需局域网和网关。</p>
+  </div>
+</div>
+</details>
+
+<section>
+<h2>二、现场演示四步主线（约 4～5 分钟）</h2>
+<article><strong>01　彩屏 · 今日简报与语音转任务（约 1 分钟）</strong>
+<p>轻点底栏「助手 → 今日简报」，给观众看近两日专注对比、待办推荐与重要日期「<b>项目发布 · 就是今天</b>」。返回助手按住说话：先问一句本地秒回（如「<b>今天专注了多久</b>」），再问一句建议（如「<b>发布开场怎样介绍栖页？用一句话回答</b>」）。回答出现后点右上角书签「保存回答」，进「我的便签」展示一键「转为任务」。</p></article>
+
+<article><strong>02　反射屏 · 电脑排程与桌边提醒（约 1 分钟）</strong>
+<p>左侧切到「4.2 寸反射屏」，再点一次<b>「安排 1 分钟专注」</b>，看到「已安排」后等待提醒。向观众说明：“电脑负责发送任务，提醒与倒计时完全在反射屏本机独立运行。”约 30 秒提醒响铃弹出时，<b>长按 KEY</b> 直接开始 1 分钟专注。</p></article>
+
+<article><strong>03　彩屏 · 现场生成七天周报（利用专注的 1 分钟）</strong>
+<p>在左侧切回「3.5B 彩屏」，查看待办数。请观众在 3.5B 的任务页任选一项打勾，等电脑数量减少。彩屏切到「工作台」，电脑点「生成七天周报」。等彩屏显示 Report 等待处理，停下来向观众展示，电脑点「确认导出周报」。彩屏显示本轮结束后，在电脑点「打开已存周报」。图表来自设备记录，含已预置的样本。</p>
+<p>可选：在「快捷操作 → 工作台」点「自动播放」演示会议静默。这段标为 Demo，是模拟事件。结束后点「退出模拟」。</p></article>
+
+<article><strong>04　收尾 · 反射屏完成闭环 + 彩屏圣诞小屋（约 1 分钟）</strong>
+<p>4.2 寸倒计时归零提示「长按:完成任务」时，<b>长按 KEY</b> 确认完成（弹出草莓 +1，控制中心点「刷新待办」确认待办已销项）。最后轻触 3.5B 桌面奶蛙进入<b>圣诞小屋</b>：展示戴圣诞帽的奶蛙、拖动/点击投喂、连摸三次大笑、接果子小游戏与白天/夜晚灯光切换，点左上成长条可看 7 天相伴日记。</p></article>
+</section>
+
+<details><summary>三、4.2 寸实体按键速查 &amp; 现场应急兜底</summary>
+<table>
+  <tr><th>4.2 寸按键动作</th><th>功能</th><th>现场应急情况</th><th>零翻车兜底走法</th></tr>
+  <tr><td><code>KEY</code> 短按</td><td>切换选项 / 翻页 / 开始或结束录音</td><td>现场网络慢或语音超时</td><td>彩屏直接用本地秒回问句（「今天专注了多久」「还有几个待办」），并打开已预置的便签转任务。</td></tr>
+  <tr><td><code>KEY</code> 长按 (0.8s)</td><td>进入 / 确认 / 开始专注 / 完成任务</td><td>4.2 寸 USB 未响应</td><td>首页选「便签」长按进入 → 选任务入口 → 选已预置的「准备课堂展示」长按开始专注；或直接进首页「专注」。</td></tr>
+  <tr><td><code>KEY</code> 双击</td><td>首页进今日概览；其他页直接回首页</td><td>首次拿到板子未刷最新固件</td><td>运行 <code>02_设备固件与TF卡资源</code> 下的对应一键烧录脚本，3.5B TF 卡根目录放入 <code>qiye</code> 文件夹。</td></tr>
+  <tr><td><code>BOOT</code> 单击 / 双击</td><td>单击返回上一级；首页双击进 7 项总菜单</td><td>相机投屏故障</td><td>直接打开 <code>03_PPT截图与离线兜底</code> 里的 <code>奶蛙小屋交互预览.html</code> 和 <code>栖页_工具箱演示.html</code> 现场交互。</td></tr>
+</table>
+</details>
+<small>本页纯离线运行，可留在副屏辅助把控演示节奏。</small>
+<script>
+const play=document.querySelector('#play'),clock=document.querySelector('#clock');
+let elapsed=0,start=0,timer;
+function render(){const t=Math.floor((elapsed+(timer?performance.now()-start:0))/1000);clock.textContent=[Math.floor(t/60),t%60].map(v=>String(v).padStart(2,'0')).join(':')}
+play.onclick=()=>{if(timer){elapsed+=performance.now()-start;clearInterval(timer);timer=null;play.textContent='继续'}else{start=performance.now();timer=setInterval(render,250);play.textContent='暂停'}render()};
+document.querySelector('#reset').onclick=()=>{clearInterval(timer);timer=null;elapsed=0;play.textContent='开始计时';render()};
+</script></html>

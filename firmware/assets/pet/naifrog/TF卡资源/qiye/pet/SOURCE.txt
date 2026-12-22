@@ -1,0 +1,8 @@
+Naifrog / Naiwa by timerring, https://github.com/timerring/codex-pet-naiwa
+Source: user-supplied spritesheet.webp (1536 x 2288), identical to naifrog/spritesheet.webp.
+SHA256: e86e8b61584df7897ef7a60c3ba6a8dd92a798b3a5bdba5080351a896927f588
+Qiye 96 x 104 BGRA8888, 250 ms per frame. Holds use repeated frames.
+idle 16, task 8, focus 12, listening 12, thinking 10, speaking 8.
+The upstream MIT license covers original content only. Third-party credits are excluded.
+https://github.com/Nitrogen216/awesome_pets
+https://github.com/LynnShaw/naiwa-pet

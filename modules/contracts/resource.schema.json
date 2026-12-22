@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "QIYE 资源包清单 v1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "name",
+    "theme",
+    "wallpaper",
+    "gallery",
+    "pet",
+    "toolbox"
+  ],
+  "properties": {
+    "version": {
+      "const": "1.0"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 32
+    },
+    "theme": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "background",
+        "foreground",
+        "accent"
+      ],
+      "properties": {
+        "background": {
+          "$ref": "#/$defs/color"
+        },
+        "foreground": {
+          "$ref": "#/$defs/color"
+        },
+        "accent": {
+          "$ref": "#/$defs/color"
+        }
+      }
+    },
+    "wallpaper": {
+      "$ref": "#/$defs/image"
+    },
+    "gallery": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/image"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "pet": {
+      "enum": [
+        null,
+        "qiye/pet"
+      ]
+    },
+    "toolbox": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "meals",
+        "slips"
+      ],
+      "properties": {
+        "meals": {
+          "$ref": "#/$defs/options"
+        },
+        "slips": {
+          "$ref": "#/$defs/options"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "color": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "image": {
+      "type": "string",
+      "pattern": "^images/[a-z0-9_-]{1,48}\\.png$"
+    },
+    "options": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32
+      },
+      "uniqueItems": true
+    }
+  }
+}
