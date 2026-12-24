@@ -63,11 +63,17 @@
 
 ### 反射屏与网页管理
 
-| 400 × 300 单色小屋预览 | 手机浏览器中的便签管理页 | 单色工具箱图标素材 |
-| :---: | :---: | :---: |
-| [![400 × 300 单色小屋预览](docs/images/rlcd-room.png)](docs/images/rlcd-room.png) | [![手机浏览器中的便签管理页](docs/images/rlcd-web.png)](docs/images/rlcd-web.png) | [![单色工具箱图标素材](docs/images/rlcd-assets.png)](docs/images/rlcd-assets.png) |
+在工具箱里短按 KEY 切换到“今天吃什么”，长按进入。设备按时段随机推荐一餐，短按可以再选一次。下图用固件的 LVGL 页面代码和字库模拟 400 × 300 单色屏显示。
 
-屏幕上用 KEY 短按选择、长按确认。输入较长的便签时，从首页双击 BOOT 进入菜单，打开“网页入口”，用同一局域网的浏览器访问设备地址。语音问答页短按 KEY 录音，再短按上传。
+| ① 短按选中“今天吃什么” | ② 长按查看午餐推荐 |
+| :---: | :---: |
+| [![工具箱选中今天吃什么](docs/images/rlcd-menu.png)](docs/images/rlcd-menu.png) | [![午餐推荐红烧牛肉面](docs/images/rlcd-meal.png)](docs/images/rlcd-meal.png) |
+
+| 反射屏上的奶蛙小屋 | 手机浏览器中的便签管理页 |
+| :---: | :---: |
+| [![单色小屋预览](docs/images/rlcd-room.png)](docs/images/rlcd-room.png) | [![手机便签管理](docs/images/rlcd-web.png)](docs/images/rlcd-web.png) |
+
+输入较长的便签时，从首页双击 BOOT 进入菜单，打开“网页入口”，用同一局域网的浏览器访问设备地址。语音问答页短按 KEY 录音，再短按上传。
 
 电脑侧从 [USB 管理](ai-desktop-terminal/tools/portable/usb42.py) 和 [语音网关](ai-desktop-terminal/gateway/gateway_server.py) 开始读。
 
